@@ -24,6 +24,12 @@ data class AppInfo(
 )
 
 @Immutable
+data class IconPackInfo(
+    val packageName: String,
+    val label: String,
+)
+
+@Immutable
 data class GridBounds(
     val column: Int = 0,
     val row: Int = 0,
@@ -85,6 +91,11 @@ enum class DrawerLayoutMode(val label: String) {
     PAGED("Paged"),
 }
 
+enum class CategorySortOrder(val label: String) {
+    ALPHABETICAL("A–Z"),
+    CUSTOM("Custom"),
+}
+
 enum class TabAlignment(val label: String) {
     BOTTOM("Bottom"),
     TOP("Top"),
@@ -109,6 +120,12 @@ enum class ClockStyle(val label: String) {
 @Immutable
 data class LauncherSettings(
     val drawerLayoutMode: DrawerLayoutMode = DrawerLayoutMode.CATEGORY,
+    val categoryGridColumns: Int = 2,
+    val categorySortOrder: CategorySortOrder = CategorySortOrder.ALPHABETICAL,
+    val customCategoryOrder: List<String> = emptyList(),
+    val customCategories: List<String> = emptyList(),
+    val categoryRenames: Map<String, String> = emptyMap(),
+    val hiddenCategories: List<String> = emptyList(),
     val tabAlignment: TabAlignment = TabAlignment.BOTTOM,
     val quickKeyboard: Boolean = false,
     val workProfileLayout: WorkProfileLayout = WorkProfileLayout.TABS,
@@ -119,6 +136,8 @@ data class LauncherSettings(
     val showAppLabelsOnHome: Boolean = true,
     val doubleTapToLockEnabled: Boolean = true,
     val swipeDownNotificationsEnabled: Boolean = true,
+    val selectedIconPack: String = "", // "" = System Default (Stock)
+    val circularIconMask: Boolean = true,
 )
 
 @Immutable

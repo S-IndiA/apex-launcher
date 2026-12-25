@@ -1,23 +1,28 @@
 package com.apex.launcher.ui.drawer
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,27 +33,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -58,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,22 +76,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apex.launcher.data.SmartCategoryEngine
 import com.apex.launcher.model.AppInfo
+import com.apex.launcher.model.CategorySortOrder
 import com.apex.launcher.model.DragPayload
 import com.apex.launcher.model.DragSource
 import com.apex.launcher.model.DrawerFolder
@@ -92,6 +109,7 @@ import com.apex.launcher.model.GRID_COLUMNS
 import com.apex.launcher.model.LauncherSettings
 import com.apex.launcher.model.TabAlignment
 import com.apex.launcher.model.WorkProfileLayout
+import com.apex.launcher.ui.components.CircularAppBadge
 import com.apex.launcher.ui.components.LabeledAppIcon
 import com.apex.launcher.ui.components.LabeledFolderIcon
 import com.apex.launcher.ui.theme.ApexColors
@@ -115,16 +133,57 @@ fun AppDrawer(
     onEndDrag: () -> Unit,
     onToggleWorkQuiet: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenCategoryManager: () -> Unit,
     onKeepCategoryMode: () -> Unit,
     onSwitchDrawerMode: (DrawerLayoutMode) -> Unit,
+    onUpdateSettings: (LauncherSettings) -> Unit,
     onClose: () -> Unit,
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // Auto-focus search & raise keyboard when Quick Keyboard is enabled
+    // Swipe-down to dismiss drawer smoothly via NestedScrollConnection
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val animatedOffsetY by animateFloatAsState(
+        targetValue = dragOffsetY,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.85f),
+        label = "drawerSwipeOffset",
+    )
+    val dismissNestedScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (dragOffsetY > 0f && available.y < 0f) {
+                    val consumed = available.y.coerceAtLeast(-dragOffsetY)
+                    dragOffsetY += consumed
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f) {
+                    dragOffsetY = (dragOffsetY + available.y).coerceAtLeast(0f)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (dragOffsetY > 180f || (dragOffsetY > 60f && available.y > 900f)) {
+                    dragOffsetY = 0f
+                    keyboardController?.hide()
+                    onClose()
+                } else {
+                    dragOffsetY = 0f
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     LaunchedEffect(visible, settings.quickKeyboard) {
+        dragOffsetY = 0f
         if (visible && settings.quickKeyboard) {
             runCatching {
                 focusRequester.requestFocus()
@@ -158,12 +217,59 @@ fun AppDrawer(
             selectedTabIndex = selectedTabIndex,
             onSelectTab = { selectedTabIndex = it },
             onOpenSettings = onOpenSettings,
-            onClose = onClose,
+            onClose = {
+                keyboardController?.hide()
+                onClose()
+            },
         )
     }
 
     val mainBody: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Subtle pull-down dismiss handle at the very top
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { _, dy ->
+                                if (dy > 0 || dragOffsetY > 0) {
+                                    dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
+                                }
+                            },
+                            onDragEnd = {
+                                if (dragOffsetY > 150f) {
+                                    dragOffsetY = 0f
+                                    keyboardController?.hide()
+                                    onClose()
+                                } else {
+                                    dragOffsetY = 0f
+                                }
+                            },
+                            onDragCancel = { dragOffsetY = 0f },
+                        )
+                    }
+                    .padding(top = 8.dp, bottom = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x55FFFFFF)),
+                )
+            }
+
+            // Windows 11 Start Menu Header Bar: "All" bolded left + "View: Category ▾" pill right
+            DrawerHeaderBar(
+                settings = settings,
+                onSwitchMode = { onUpdateSettings(settings.copy(drawerLayoutMode = it, categoryOnboardingCompleted = true)) },
+                onUpdateColumns = { onUpdateSettings(settings.copy(categoryGridColumns = it)) },
+                onUpdateSortOrder = { onUpdateSettings(settings.copy(categorySortOrder = it)) },
+                onOpenCategoryManager = onOpenCategoryManager,
+            )
+
             // Work Profile quick-access toggle header (when a Work Profile exists)
             if (hasWorkProfile) {
                 WorkProfileHeader(
@@ -173,7 +279,7 @@ fun AppDrawer(
                 )
             }
 
-            // First-Launch Setup Suggestion Banner recommending Smart Category Organization
+            // First-Launch Setup Suggestion Banner recommending Smart Category View
             AnimatedVisibility(visible = showCategoryBanner) {
                 CategorySuggestionCard(
                     onKeepCategory = onKeepCategoryMode,
@@ -207,9 +313,10 @@ fun AppDrawer(
             val activeMode = if (searchQuery.isNotBlank()) DrawerLayoutMode.VERTICAL else settings.drawerLayoutMode
 
             when (activeMode) {
-                DrawerLayoutMode.CATEGORY -> CategoryDrawerContent(
+                DrawerLayoutMode.CATEGORY -> Windows11CategoryDrawerContent(
                     apps = appsToShow,
                     folders = effectiveFolders,
+                    settings = settings,
                     allAppsByKey = allAppsByKey,
                     getIcon = getIcon,
                     onAppClick = onAppClick,
@@ -250,11 +357,34 @@ fun AppDrawer(
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + slideInVertically(initialOffsetY = { it / 4 }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 4 }),
+        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 }),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    translationY = animatedOffsetY
+                }
+                .nestedScroll(dismissNestedScroll)
+                .pointerInput(visible) {
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { _, dy ->
+                            if (dy > 0f || dragOffsetY > 0f) {
+                                dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
+                            }
+                        },
+                        onDragEnd = {
+                            if (dragOffsetY > 140f) {
+                                dragOffsetY = 0f
+                                keyboardController?.hide()
+                                onClose()
+                            } else {
+                                dragOffsetY = 0f
+                            }
+                        },
+                        onDragCancel = { dragOffsetY = 0f },
+                    )
+                }
                 .background(ApexColors.SurfaceDrawer)
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -291,6 +421,447 @@ private fun matchesQuery(app: AppInfo, query: String): Boolean {
 }
 
 @Composable
+private fun DrawerHeaderBar(
+    settings: LauncherSettings,
+    onSwitchMode: (DrawerLayoutMode) -> Unit,
+    onUpdateColumns: (Int) -> Unit,
+    onUpdateSortOrder: (CategorySortOrder) -> Unit,
+    onOpenCategoryManager: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "All",
+            color = ApexColors.TextPrimary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xD8242429))
+                        .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(50))
+                        .clickable { menuExpanded = true }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "View: ${settings.drawerLayoutMode.label}",
+                        color = ApexColors.TextPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowDropDown,
+                        contentDescription = "Change view",
+                        tint = ApexColors.TextPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DrawerLayoutMode.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (mode == settings.drawerLayoutMode) "✓ ${mode.label}" else mode.label,
+                                    fontWeight = if (mode == settings.drawerLayoutMode) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onSwitchMode(mode)
+                            },
+                        )
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(if (settings.categoryGridColumns == 2) "✓ 2 Columns" else "2 Columns") },
+                        onClick = {
+                            menuExpanded = false
+                            onUpdateColumns(2)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (settings.categoryGridColumns == 3) "✓ 3 Columns" else "3 Columns") },
+                        onClick = {
+                            menuExpanded = false
+                            onUpdateColumns(3)
+                        },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(if (settings.categorySortOrder == CategorySortOrder.ALPHABETICAL) "✓ Sort: A–Z" else "Sort: A–Z") },
+                        onClick = {
+                            menuExpanded = false
+                            onUpdateSortOrder(CategorySortOrder.ALPHABETICAL)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (settings.categorySortOrder == CategorySortOrder.CUSTOM) "✓ Sort: Custom" else "Sort: Custom") },
+                        onClick = {
+                            menuExpanded = false
+                            onUpdateSortOrder(CategorySortOrder.CUSTOM)
+                        },
+                    )
+                }
+            }
+            if (settings.drawerLayoutMode == DrawerLayoutMode.CATEGORY) {
+                IconButton(
+                    onClick = onOpenCategoryManager,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xD8242429))
+                        .border(1.dp, Color(0x28FFFFFF), CircleShape),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = "Customize categories",
+                        tint = ApexColors.Accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Windows 11 Start Menu-style Category View:
+ * - 2 or 3 rounded-square folder cards side-by-side (`#1F1F1F`–`#262626` translucent)
+ * - Category name centered directly underneath each card
+ * - Internal 2×2 grid of circular app icons:
+ *   - 1–4 apps: placed directly in 2×2 slots
+ *   - 5+ apps: first 3 icons full-size, bottom-right slot = 2×2 micro-cluster of next 4 icons
+ * - Tapping a full-size icon launches that app directly; tapping card/cluster expands modal
+ */
+@Composable
+private fun Windows11CategoryDrawerContent(
+    apps: List<AppInfo>,
+    folders: List<DrawerFolder>,
+    settings: LauncherSettings,
+    allAppsByKey: Map<String, AppInfo>,
+    getIcon: (AppInfo) -> ImageBitmap?,
+    onAppClick: (AppInfo) -> Unit,
+    onFolderClick: (DrawerFolder) -> Unit,
+    onStartDragOut: (DragPayload) -> Unit,
+    onUpdateDrag: (Float, Float) -> Unit,
+    onEndDrag: () -> Unit,
+) {
+    val grouped = remember(apps) { apps.groupBy { it.category } }
+    val allCategoryKeys = remember(grouped, settings.customCategories, settings.hiddenCategories) {
+        val raw = (grouped.keys + settings.customCategories).distinct()
+            .filterNot { it in settings.hiddenCategories }
+        raw
+    }
+
+    val orderedKeys = remember(allCategoryKeys, settings.categorySortOrder, settings.customCategoryOrder) {
+        when (settings.categorySortOrder) {
+            CategorySortOrder.ALPHABETICAL -> allCategoryKeys.sortedBy {
+                (settings.categoryRenames[it] ?: it).lowercase()
+            }
+            CategorySortOrder.CUSTOM -> {
+                val customIdx = settings.customCategoryOrder.withIndex().associate { it.value to it.index }
+                allCategoryKeys.sortedWith(
+                    compareBy<String> { customIdx[it] ?: Int.MAX_VALUE }.thenBy {
+                        (settings.categoryRenames[it] ?: it).lowercase()
+                    }
+                )
+            }
+        }
+    }
+
+    val cards = remember(orderedKeys, grouped, folders, settings.categoryRenames) {
+        val customFolders = folders.map { it to false }
+        val categoryFolders = orderedKeys.mapNotNull { key ->
+            val catApps = grouped[key].orEmpty()
+            if (catApps.isEmpty() && key !in settings.customCategories) return@mapNotNull null
+            DrawerFolder(
+                id = "cat::$key",
+                title = settings.categoryRenames[key] ?: key,
+                appKeys = catApps.map { it.componentKey },
+            ) to true
+        }
+        customFolders + categoryFolders
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(settings.categoryGridColumns.coerceIn(2, 3)),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        items(cards, key = { (folder, _) -> folder.id }) { (folder, _) ->
+            val folderApps = remember(folder.appKeys, allAppsByKey) {
+                folder.appKeys.mapNotNull { allAppsByKey[it] }
+            }
+            Windows11CategoryCard(
+                folder = folder,
+                apps = folderApps,
+                compact = settings.categoryGridColumns == 3,
+                getIcon = getIcon,
+                onAppClick = onAppClick,
+                onExpandFolder = { onFolderClick(folder) },
+                onStartDragOut = onStartDragOut,
+                onUpdateDrag = onUpdateDrag,
+                onEndDrag = onEndDrag,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Windows11CategoryCard(
+    folder: DrawerFolder,
+    apps: List<AppInfo>,
+    compact: Boolean,
+    getIcon: (AppInfo) -> ImageBitmap?,
+    onAppClick: (AppInfo) -> Unit,
+    onExpandFolder: () -> Unit,
+    onStartDragOut: (DragPayload) -> Unit,
+    onUpdateDrag: (Float, Float) -> Unit,
+    onEndDrag: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val hasOverflow = apps.size >= 5
+    val iconSize = if (compact) 34.dp else 48.dp
+    val microSize = if (compact) 14.dp else 20.dp
+    val cardPadding = if (compact) 10.dp else 14.dp
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xDC222226))
+                .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
+                .clickable(onClick = onExpandFolder)
+                .padding(cardPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (apps.isEmpty()) {
+                Text(
+                    text = "Empty",
+                    color = ApexColors.TextSecondary,
+                    fontSize = 11.sp,
+                )
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Top row (slots 0 & 1)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CategoryCardIconSlot(
+                            app = apps.getOrNull(0),
+                            iconSize = iconSize,
+                            getIcon = getIcon,
+                            onAppClick = onAppClick,
+                            onStartDragOut = onStartDragOut,
+                            onUpdateDrag = onUpdateDrag,
+                            onEndDrag = onEndDrag,
+                            haptics = haptics,
+                            modifier = Modifier.weight(1f),
+                        )
+                        CategoryCardIconSlot(
+                            app = apps.getOrNull(1),
+                            iconSize = iconSize,
+                            getIcon = getIcon,
+                            onAppClick = onAppClick,
+                            onStartDragOut = onStartDragOut,
+                            onUpdateDrag = onUpdateDrag,
+                            onEndDrag = onEndDrag,
+                            haptics = haptics,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    // Bottom row (slot 2 + either slot 3 OR 2×2 micro-cluster of apps 3..6)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CategoryCardIconSlot(
+                            app = apps.getOrNull(2),
+                            iconSize = iconSize,
+                            getIcon = getIcon,
+                            onAppClick = onAppClick,
+                            onStartDragOut = onStartDragOut,
+                            onUpdateDrag = onUpdateDrag,
+                            onEndDrag = onEndDrag,
+                            haptics = haptics,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (hasOverflow) {
+                            // 4th slot: 2×2 micro-cluster of next 4 app icons
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onExpandFolder),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val cluster = apps.drop(3).take(4)
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    for (r in 0..1) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            for (c in 0..1) {
+                                                val micro = cluster.getOrNull(r * 2 + c)
+                                                if (micro != null) {
+                                                    val bmp = getIcon(micro)
+                                                    if (bmp != null) {
+                                                        Image(
+                                                            bitmap = bmp,
+                                                            contentDescription = null,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier
+                                                                .size(microSize)
+                                                                .clip(CircleShape),
+                                                        )
+                                                    } else {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(microSize)
+                                                                .clip(CircleShape)
+                                                                .background(ApexColors.AccentSoft),
+                                                        )
+                                                    }
+                                                } else {
+                                                    Spacer(modifier = Modifier.size(microSize))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            CategoryCardIconSlot(
+                                app = apps.getOrNull(3),
+                                iconSize = iconSize,
+                                getIcon = getIcon,
+                                onAppClick = onAppClick,
+                                onStartDragOut = onStartDragOut,
+                                onUpdateDrag = onUpdateDrag,
+                                onEndDrag = onEndDrag,
+                                haptics = haptics,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = folder.title,
+            color = ApexColors.TextPrimary,
+            fontSize = if (compact) 11.5.sp else 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun CategoryCardIconSlot(
+    app: AppInfo?,
+    iconSize: androidx.compose.ui.unit.Dp,
+    getIcon: (AppInfo) -> ImageBitmap?,
+    onAppClick: (AppInfo) -> Unit,
+    onStartDragOut: (DragPayload) -> Unit,
+    onUpdateDrag: (Float, Float) -> Unit,
+    onEndDrag: () -> Unit,
+    haptics: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    modifier: Modifier = Modifier,
+) {
+    var rootPos by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .onGloballyPositioned { rootPos = it.positionInRoot() }
+            .then(
+                if (app != null) {
+                    Modifier
+                        .pointerInput(app.componentKey) {
+                            detectTapGestures(onTap = { onAppClick(app) })
+                        }
+                        .pointerInput(app.componentKey, rootPos) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { offset ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onStartDragOut(
+                                        DragPayload(
+                                            source = DragSource.AppDrawer,
+                                            app = app,
+                                            startX = rootPos.x + offset.x,
+                                            startY = rootPos.y + offset.y,
+                                        )
+                                    )
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    onUpdateDrag(dragAmount.x, dragAmount.y)
+                                },
+                                onDragEnd = onEndDrag,
+                                onDragCancel = onEndDrag,
+                            )
+                        }
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (app != null) {
+            CircularAppBadge(
+                app = app,
+                iconBitmap = getIcon(app),
+                size = iconSize,
+            )
+        }
+    }
+}
+
+@Composable
 private fun CategorySuggestionCard(
     onKeepCategory: () -> Unit,
     onSwitchVertical: () -> Unit,
@@ -299,10 +870,10 @@ private fun CategorySuggestionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(18.dp))
             .background(Color(0xE6172554))
-            .border(1.dp, ApexColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+            .border(1.dp, ApexColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -315,14 +886,14 @@ private fun CategorySuggestionCard(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Smart Category Organization",
+                text = "Smart Category View",
                 color = ApexColors.TextPrimary,
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
             )
         }
         Text(
-            text = "Apps are automatically grouped on-device into OEM suites, Travel, Entertainment, and standard categories.",
+            text = "Apps are organized into Windows-style 2×2 category folders (OEM suites, Travel, Entertainment, and more). Tap any of the top 3 icons to launch directly.",
             color = ApexColors.TextSecondary,
             fontSize = 12.sp,
             lineHeight = 16.sp,
@@ -364,7 +935,7 @@ private fun WorkProfileHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0x661E293B))
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -610,132 +1181,6 @@ private fun VerticalRailTab(
 }
 
 @Composable
-private fun CategoryDrawerContent(
-    apps: List<AppInfo>,
-    folders: List<DrawerFolder>,
-    allAppsByKey: Map<String, AppInfo>,
-    getIcon: (AppInfo) -> ImageBitmap?,
-    onAppClick: (AppInfo) -> Unit,
-    onFolderClick: (DrawerFolder) -> Unit,
-    onStartDragOut: (DragPayload) -> Unit,
-    onUpdateDrag: (Float, Float) -> Unit,
-    onEndDrag: () -> Unit,
-) {
-    val grouped = remember(apps) { apps.groupBy { it.category } }
-    val sortedCats = remember(grouped) { SmartCategoryEngine.sortCategories(grouped.keys) }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (folders.isNotEmpty()) {
-            item(key = "__drawer_folders__") {
-                CategorySectionCard(
-                    title = "Folders",
-                    count = folders.size,
-                ) {
-                    val rows = folders.chunked(GRID_COLUMNS)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rows.forEach { rowFolders ->
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                rowFolders.forEach { folder ->
-                                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                        DraggableDrawerFolderItem(
-                                            folder = folder,
-                                            allAppsByKey = allAppsByKey,
-                                            getIcon = getIcon,
-                                            onFolderClick = onFolderClick,
-                                            onStartDragOut = onStartDragOut,
-                                            onUpdateDrag = onUpdateDrag,
-                                            onEndDrag = onEndDrag,
-                                        )
-                                    }
-                                }
-                                repeat(GRID_COLUMNS - rowFolders.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        sortedCats.forEach { cat ->
-            val catApps = grouped[cat].orEmpty()
-            if (catApps.isNotEmpty()) {
-                item(key = "cat_$cat") {
-                    CategorySectionCard(title = cat, count = catApps.size) {
-                        val rows = catApps.chunked(GRID_COLUMNS)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rows.forEach { rowApps ->
-                                Row(modifier = Modifier.fillMaxWidth()) {
-                                    rowApps.forEach { app ->
-                                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                            DraggableDrawerAppItem(
-                                                app = app,
-                                                iconBitmap = getIcon(app),
-                                                onAppClick = onAppClick,
-                                                onStartDragOut = onStartDragOut,
-                                                onUpdateDrag = onUpdateDrag,
-                                                onEndDrag = onEndDrag,
-                                            )
-                                        }
-                                    }
-                                    repeat(GRID_COLUMNS - rowApps.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CategorySectionCard(
-    title: String,
-    count: Int,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0x881E293B))
-            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(22.dp))
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                color = ApexColors.TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = count.toString(),
-                color = ApexColors.Accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        content()
-    }
-}
-
-@Composable
 private fun VerticalDrawerContent(
     apps: List<AppInfo>,
     folders: List<DrawerFolder>,
@@ -883,7 +1328,7 @@ private fun DraggableDrawerAppItem(
     onEndDrag: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    var rootPos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var rootPos by remember { mutableStateOf(Offset.Zero) }
 
     Box(
         modifier = Modifier
@@ -936,7 +1381,7 @@ private fun DraggableDrawerFolderItem(
     val folderApps = remember(folder.appKeys, allAppsByKey) {
         folder.appKeys.mapNotNull { allAppsByKey[it] }
     }
-    var rootPos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var rootPos by remember { mutableStateOf(Offset.Zero) }
 
     Box(
         modifier = Modifier

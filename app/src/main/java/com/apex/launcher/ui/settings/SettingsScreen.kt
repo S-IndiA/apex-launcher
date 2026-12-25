@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,9 +50,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apex.launcher.BuildConfig
+import com.apex.launcher.model.CategorySortOrder
 import com.apex.launcher.model.ClockStyle
 import com.apex.launcher.model.DrawerLayoutMode
 import com.apex.launcher.model.GridBounds
+import com.apex.launcher.model.IconPackInfo
 import com.apex.launcher.model.LauncherSettings
 import com.apex.launcher.model.TabAlignment
 import com.apex.launcher.model.WorkProfileLayout
@@ -60,9 +63,13 @@ import com.apex.launcher.ui.theme.ApexColors
 @Composable
 fun SettingsScreen(
     settings: LauncherSettings,
+    installedIconPacks: List<IconPackInfo>,
     isDefaultLauncher: Boolean,
     isLockPermissionGranted: Boolean,
     onUpdateSettings: (LauncherSettings) -> Unit,
+    onIconPackChanged: (String) -> Unit,
+    onCircularMaskChanged: (Boolean) -> Unit,
+    onOpenCategoryManager: () -> Unit,
     onOpenWallpaperPicker: () -> Unit,
     onOpenLockAccessibility: () -> Unit,
     onRequestDeviceAdmin: () -> Unit,
@@ -106,8 +113,26 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Home Screen
-            SettingsSection("Home Screen") {
+            // Home Screen & Appearance
+            SettingsSection("Home Screen & Appearance") {
+                val packOptions = remember(installedIconPacks) {
+                    listOf(IconPackInfo("", "System Default (Stock)")) + installedIconPacks
+                }
+                val selectedPack = packOptions.firstOrNull { it.packageName == settings.selectedIconPack } ?: packOptions.first()
+                EnumDropdownRow(
+                    title = "Icon Pack",
+                    subtitle = if (installedIconPacks.isEmpty()) "No third-party icon packs installed" else "${installedIconPacks.size} pack(s) detected",
+                    selected = selectedPack,
+                    options = packOptions,
+                    labelOf = { it.label },
+                    onSelect = { onIconPackChanged(it.packageName) },
+                )
+                ToggleRow(
+                    title = "Circular Icon Mask",
+                    subtitle = "Apply uniform circular masks across all icons",
+                    checked = settings.circularIconMask,
+                    onCheckedChange = onCircularMaskChanged,
+                )
                 ToggleRow(
                     title = "Show app labels on Home",
                     subtitle = "Display titles below icons on the 5×8 workspace",
@@ -139,12 +164,35 @@ fun SettingsScreen(
             SettingsSection("App Drawer") {
                 EnumDropdownRow(
                     title = "Layout Mode",
-                    subtitle = "Category mode is active by default",
+                    subtitle = "Windows-style Category View is active by default",
                     selected = settings.drawerLayoutMode,
                     options = DrawerLayoutMode.entries,
                     labelOf = { it.label },
                     onSelect = { onUpdateSettings(settings.copy(drawerLayoutMode = it)) },
                 )
+                EnumDropdownRow(
+                    title = "Category Grid Columns",
+                    subtitle = "Number of category folder cards side-by-side",
+                    selected = settings.categoryGridColumns,
+                    options = listOf(2, 3),
+                    labelOf = { "$it Side-by-Side" },
+                    onSelect = { onUpdateSettings(settings.copy(categoryGridColumns = it)) },
+                )
+                EnumDropdownRow(
+                    title = "Category Folder Order",
+                    subtitle = "Sort alphabetically or reorder manually",
+                    selected = settings.categorySortOrder,
+                    options = CategorySortOrder.entries,
+                    labelOf = { it.label },
+                    onSelect = { onUpdateSettings(settings.copy(categorySortOrder = it)) },
+                )
+                OutlinedButton(
+                    onClick = onOpenCategoryManager,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                    Text("Customize Categories")
+                }
                 EnumDropdownRow(
                     title = "Tab Alignment",
                     subtitle = "Top/Bottom bars or Left/Right vertical rails",

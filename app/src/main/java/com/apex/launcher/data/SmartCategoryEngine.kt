@@ -64,11 +64,17 @@ object SmartCategoryEngine {
         "shop", "store", "market", "mall", "cart", "deal"
     )
 
+    private val creativityKeywords = listOf(
+        "adobe", "lightroom", "photoshop", "canva", "figma", "sketch", "snapseed",
+        "vsco", "capcut", "inshot", "picsart", "draw", "paint", "camera", "studio",
+        "design", "edit", "photo", "editor", "art", "procreate", "blender"
+    )
+
     private val toolsKeywords = listOf(
         "calculator", "calc", "settings", "files", "filemanager", "explorer", "compass",
         "flashlight", "torch", "recorder", "weather", "vpn", "authenticator", "bitwarden",
         "1password", "lastpass", "translate", "qr", "barcode", "speedtest", "wifi",
-        "bluetooth", "backup", "cleaner", "camera", "utility", "tools", "tool", "launcher"
+        "bluetooth", "backup", "cleaner", "utility", "tools", "tool", "launcher"
     )
 
     private val gamesKeywords = listOf(
@@ -84,14 +90,15 @@ object SmartCategoryEngine {
         "Motorola",
         "OnePlus",
         "Xiaomi",
+        "Productivity",
         "Communication",
         "Social",
         "Entertainment",
         "Travel",
-        "Productivity",
+        "Utilities & Tools",
+        "Creativity",
         "Finance",
         "Shopping",
-        "Tools",
         "Games",
         "Other",
     )
@@ -143,7 +150,8 @@ object SmartCategoryEngine {
                 isFinanceApp(combined) -> "Finance"
                 isShoppingApp(combined) -> "Shopping"
                 isProductivityApp(combined, androidCategory) -> "Productivity"
-                isToolsApp(combined, androidCategory) -> "Tools"
+                isCreativityApp(combined, androidCategory) -> "Creativity"
+                isToolsApp(combined, androidCategory) -> "Utilities & Tools"
                 else -> "Other"
             }
 
@@ -207,10 +215,14 @@ object SmartCategoryEngine {
         return productivityKeywords.any { combined.contains(it) }
     }
 
-    private fun isToolsApp(combined: String, androidCat: Int): Boolean {
+    private fun isCreativityApp(combined: String, androidCat: Int): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && androidCat == ApplicationInfo.CATEGORY_IMAGE) {
             return true
         }
+        return creativityKeywords.any { combined.contains(it) }
+    }
+
+    private fun isToolsApp(combined: String, androidCat: Int): Boolean {
         return toolsKeywords.any { combined.contains(it) }
     }
 

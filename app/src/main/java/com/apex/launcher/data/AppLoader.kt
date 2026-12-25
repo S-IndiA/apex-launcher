@@ -38,9 +38,20 @@ class AppLoader(private val context: Context) {
     private val myUser = Process.myUserHandle()
 
     private val iconCache = object : LruCache<String, ImageBitmap>(180) {}
+    val iconPackManager = IconPackManager(context)
     private var appChangeCallback: LauncherApps.Callback? = null
 
-    suspend fun loadApps(customCategoryOverrides: Map<String, String> = emptyMap()): List<AppInfo> =
+    fun invalidateIconCache() {
+        iconCache.evictAll()
+        iconPackManager.clearCache()
+    }
+
+    suspend fun loadApps(
+        customCategoryOverrides: Map<String, String> = emptyMap(),
+        selectedIconPack: String = "",
+        circularMask: Boolean = true,
+        perAppIconOverrides: Map<String, String> = emptyMap(),
+    ): List<AppInfo> =
         withContext(Dispatchers.IO) {
             val profiles = try {
                 userManager.userProfiles
@@ -79,11 +90,22 @@ class AppLoader(private val context: Context) {
                     appInfoMap[pkg] = info.applicationInfo
                     val key = "$pkg/$act#$serial"
 
-                    // Pre-warm circular icon bitmap cache
+                    // Pre-warm icon bitmap cache (stock or icon pack, optional circular mask)
                     if (iconCache.get(key) == null) {
                         try {
-                            val drawable = info.getBadgedIcon(0)
-                            val bmp = drawableToCircularBitmap(drawable, 144)
+                            val stock = info.getBadgedIcon(0)
+                            val overrideSpec = perAppIconOverrides[key]
+                            val resolvedDrawable = when {
+                                !overrideSpec.isNullOrBlank() && overrideSpec.contains("|") -> {
+                                    val (pPkg, dName) = overrideSpec.split("|", limit = 2)
+                                    iconPackManager.loadDrawableByName(pPkg, dName) ?: stock
+                                }
+                                selectedIconPack.isNotBlank() -> {
+                                    iconPackManager.resolveIcon(selectedIconPack, pkg, act, stock, 144)
+                                }
+                                else -> stock
+                            }
+                            val bmp = drawableToBitmap(resolvedDrawable, 144, circularMask)
                             iconCache.put(key, bmp.asImageBitmap())
                         } catch (_: Exception) {
                             // Ignore individual icon failure
@@ -111,15 +133,31 @@ class AppLoader(private val context: Context) {
 
     fun getCachedIcon(iconKey: String): ImageBitmap? = iconCache.get(iconKey)
 
-    fun loadIconFallback(app: AppInfo): ImageBitmap? {
+    fun loadIconFallback(
+        app: AppInfo,
+        selectedIconPack: String = "",
+        circularMask: Boolean = true,
+        perAppIconOverrides: Map<String, String> = emptyMap(),
+    ): ImageBitmap? {
         iconCache.get(app.iconKey)?.let { return it }
         return try {
             val handle = userManager.getUserForSerialNumber(app.userSerialNumber) ?: myUser
             val component = ComponentName(app.packageName, app.activityName)
             val intent = Intent().setComponent(component)
             val info = launcherApps.resolveActivity(intent, handle)
-            val drawable = info?.getBadgedIcon(0) ?: packageManager.getApplicationIcon(app.packageName)
-            val bmp = drawableToCircularBitmap(drawable, 144).asImageBitmap()
+            val stock = info?.getBadgedIcon(0) ?: packageManager.getApplicationIcon(app.packageName)
+            val overrideSpec = perAppIconOverrides[app.componentKey]
+            val resolved = when {
+                !overrideSpec.isNullOrBlank() && overrideSpec.contains("|") -> {
+                    val (pPkg, dName) = overrideSpec.split("|", limit = 2)
+                    iconPackManager.loadDrawableByName(pPkg, dName) ?: stock
+                }
+                selectedIconPack.isNotBlank() -> {
+                    iconPackManager.resolveIcon(selectedIconPack, app.packageName, app.activityName, stock, 144)
+                }
+                else -> stock
+            }
+            val bmp = drawableToBitmap(resolved, 144, circularMask).asImageBitmap()
             iconCache.put(app.iconKey, bmp)
             bmp
         } catch (_: Exception) {
@@ -315,7 +353,7 @@ class AppLoader(private val context: Context) {
         snapshot.filter { it.startsWith("$packageName/") }.forEach { iconCache.remove(it) }
     }
 
-    private fun drawableToCircularBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+    private fun drawableToBitmap(drawable: Drawable, sizePx: Int, circularMask: Boolean): Bitmap {
         val raw = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val rawCanvas = Canvas(raw)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
@@ -325,6 +363,8 @@ class AppLoader(private val context: Context) {
             drawable.setBounds(0, 0, sizePx, sizePx)
         }
         drawable.draw(rawCanvas)
+
+        if (!circularMask) return raw
 
         val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)

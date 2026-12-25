@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.apex.launcher.model.CategorySortOrder
 import com.apex.launcher.model.ClockStyle
 import com.apex.launcher.model.DOCK_SLOTS
 import com.apex.launcher.model.DockEntry
@@ -30,6 +31,12 @@ class LauncherRepository(private val context: Context) {
 
     private object Keys {
         val DRAWER_MODE = stringPreferencesKey("drawer_mode")
+        val CATEGORY_GRID_COLS = intPreferencesKey("category_grid_cols")
+        val CATEGORY_SORT_ORDER = stringPreferencesKey("category_sort_order")
+        val CUSTOM_CATEGORY_ORDER_JSON = stringPreferencesKey("custom_category_order_json")
+        val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
+        val CATEGORY_RENAMES_JSON = stringPreferencesKey("category_renames_json")
+        val HIDDEN_CATEGORIES_JSON = stringPreferencesKey("hidden_categories_json")
         val TAB_ALIGNMENT = stringPreferencesKey("tab_alignment")
         val QUICK_KEYBOARD = booleanPreferencesKey("quick_keyboard")
         val WORK_LAYOUT = stringPreferencesKey("work_layout")
@@ -44,11 +51,14 @@ class LauncherRepository(private val context: Context) {
         val DOUBLE_TAP_LOCK = booleanPreferencesKey("double_tap_lock")
         val SWIPE_DOWN_NOTIF = booleanPreferencesKey("swipe_down_notif")
         val DOCK_INITIALIZED = booleanPreferencesKey("dock_initialized")
+        val SELECTED_ICON_PACK = stringPreferencesKey("selected_icon_pack")
+        val CIRCULAR_ICON_MASK = booleanPreferencesKey("circular_icon_mask")
 
         val WORKSPACE_ITEMS_JSON = stringPreferencesKey("workspace_items_json")
         val DOCK_ITEMS_JSON = stringPreferencesKey("dock_items_json")
         val DRAWER_FOLDERS_JSON = stringPreferencesKey("drawer_folders_json")
         val CATEGORY_OVERRIDES_JSON = stringPreferencesKey("category_overrides_json")
+        val PER_APP_ICON_OVERRIDES_JSON = stringPreferencesKey("per_app_icon_overrides_json")
     }
 
     data class PersistedState(
@@ -57,6 +67,7 @@ class LauncherRepository(private val context: Context) {
         val dockEntries: List<DockEntry>,
         val drawerFolders: List<DrawerFolder>,
         val categoryOverrides: Map<String, String>,
+        val perAppIconOverrides: Map<String, String>,
         val dockInitialized: Boolean,
     )
 
@@ -66,6 +77,14 @@ class LauncherRepository(private val context: Context) {
             drawerLayoutMode = prefs[Keys.DRAWER_MODE]?.let {
                 runCatching { DrawerLayoutMode.valueOf(it) }.getOrNull()
             } ?: DrawerLayoutMode.CATEGORY,
+            categoryGridColumns = (prefs[Keys.CATEGORY_GRID_COLS] ?: 2).coerceIn(2, 3),
+            categorySortOrder = prefs[Keys.CATEGORY_SORT_ORDER]?.let {
+                runCatching { CategorySortOrder.valueOf(it) }.getOrNull()
+            } ?: CategorySortOrder.ALPHABETICAL,
+            customCategoryOrder = decodeStringList(prefs[Keys.CUSTOM_CATEGORY_ORDER_JSON]),
+            customCategories = decodeStringList(prefs[Keys.CUSTOM_CATEGORIES_JSON]),
+            categoryRenames = decodeStringMap(prefs[Keys.CATEGORY_RENAMES_JSON]),
+            hiddenCategories = decodeStringList(prefs[Keys.HIDDEN_CATEGORIES_JSON]),
             tabAlignment = prefs[Keys.TAB_ALIGNMENT]?.let {
                 runCatching { TabAlignment.valueOf(it) }.getOrNull()
             } ?: TabAlignment.BOTTOM,
@@ -87,12 +106,15 @@ class LauncherRepository(private val context: Context) {
             showAppLabelsOnHome = prefs[Keys.SHOW_HOME_LABELS] ?: true,
             doubleTapToLockEnabled = prefs[Keys.DOUBLE_TAP_LOCK] ?: true,
             swipeDownNotificationsEnabled = prefs[Keys.SWIPE_DOWN_NOTIF] ?: true,
+            selectedIconPack = prefs[Keys.SELECTED_ICON_PACK] ?: "",
+            circularIconMask = prefs[Keys.CIRCULAR_ICON_MASK] ?: true,
         )
 
         val workspaceItems = decodeWorkspaceItems(prefs[Keys.WORKSPACE_ITEMS_JSON])
         val dockEntries = decodeDockEntries(prefs[Keys.DOCK_ITEMS_JSON])
         val drawerFolders = decodeDrawerFolders(prefs[Keys.DRAWER_FOLDERS_JSON])
         val categoryOverrides = decodeStringMap(prefs[Keys.CATEGORY_OVERRIDES_JSON])
+        val perAppIconOverrides = decodeStringMap(prefs[Keys.PER_APP_ICON_OVERRIDES_JSON])
         val dockInitialized = prefs[Keys.DOCK_INITIALIZED] ?: false
 
         PersistedState(
@@ -101,6 +123,7 @@ class LauncherRepository(private val context: Context) {
             dockEntries = dockEntries,
             drawerFolders = drawerFolders,
             categoryOverrides = categoryOverrides,
+            perAppIconOverrides = perAppIconOverrides,
             dockInitialized = dockInitialized,
         )
     }
@@ -109,6 +132,12 @@ class LauncherRepository(private val context: Context) {
         val bounds = settings.clockBounds.clamped()
         context.apexDataStore.edit { prefs ->
             prefs[Keys.DRAWER_MODE] = settings.drawerLayoutMode.name
+            prefs[Keys.CATEGORY_GRID_COLS] = settings.categoryGridColumns.coerceIn(2, 3)
+            prefs[Keys.CATEGORY_SORT_ORDER] = settings.categorySortOrder.name
+            prefs[Keys.CUSTOM_CATEGORY_ORDER_JSON] = JSONArray(settings.customCategoryOrder).toString()
+            prefs[Keys.CUSTOM_CATEGORIES_JSON] = JSONArray(settings.customCategories).toString()
+            prefs[Keys.CATEGORY_RENAMES_JSON] = encodeStringMap(settings.categoryRenames)
+            prefs[Keys.HIDDEN_CATEGORIES_JSON] = JSONArray(settings.hiddenCategories).toString()
             prefs[Keys.TAB_ALIGNMENT] = settings.tabAlignment.name
             prefs[Keys.QUICK_KEYBOARD] = settings.quickKeyboard
             prefs[Keys.WORK_LAYOUT] = settings.workProfileLayout.name
@@ -122,6 +151,8 @@ class LauncherRepository(private val context: Context) {
             prefs[Keys.SHOW_HOME_LABELS] = settings.showAppLabelsOnHome
             prefs[Keys.DOUBLE_TAP_LOCK] = settings.doubleTapToLockEnabled
             prefs[Keys.SWIPE_DOWN_NOTIF] = settings.swipeDownNotificationsEnabled
+            prefs[Keys.SELECTED_ICON_PACK] = settings.selectedIconPack
+            prefs[Keys.CIRCULAR_ICON_MASK] = settings.circularIconMask
         }
     }
 
@@ -148,6 +179,22 @@ class LauncherRepository(private val context: Context) {
     suspend fun saveCategoryOverrides(overrides: Map<String, String>) = withContext(Dispatchers.IO) {
         context.apexDataStore.edit { prefs ->
             prefs[Keys.CATEGORY_OVERRIDES_JSON] = encodeStringMap(overrides)
+        }
+    }
+
+    suspend fun savePerAppIconOverrides(overrides: Map<String, String>) = withContext(Dispatchers.IO) {
+        context.apexDataStore.edit { prefs ->
+            prefs[Keys.PER_APP_ICON_OVERRIDES_JSON] = encodeStringMap(overrides)
+        }
+    }
+
+    private fun decodeStringList(json: String?): List<String> {
+        if (json.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(json)
+            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
