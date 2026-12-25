@@ -18,6 +18,7 @@ import com.apex.launcher.model.DrawerFolder
 import com.apex.launcher.model.DrawerLayoutMode
 import com.apex.launcher.model.FolderSortOrder
 import com.apex.launcher.model.GridBounds
+import com.apex.launcher.model.LabelColorMode
 import com.apex.launcher.model.LauncherSettings
 import com.apex.launcher.model.TabAlignment
 import com.apex.launcher.model.WorkProfileLayout
@@ -56,6 +57,17 @@ class LauncherRepository(private val context: Context) {
         val SWIPE_DOWN_NOTIF = booleanPreferencesKey("swipe_down_notif")
         val DOCK_INITIALIZED = booleanPreferencesKey("dock_initialized")
         val SELECTED_ICON_PACK = stringPreferencesKey("selected_icon_pack")
+        val ICON_SCALE_PERCENT = intPreferencesKey("icon_scale_percent")
+        val TWO_LINE_LABELS = booleanPreferencesKey("two_line_labels")
+        val LABEL_SIZE_SP = intPreferencesKey("label_size_sp")
+        val LABEL_COLOR_MODE = stringPreferencesKey("label_color_mode")
+        val CUSTOM_LABEL_COLOR = longPreferencesKey("custom_label_color")
+        val HOME_COLUMNS = intPreferencesKey("home_columns")
+        val HOME_ROWS = intPreferencesKey("home_rows")
+        val DRAWER_COLUMNS = intPreferencesKey("drawer_columns")
+        val DRAWER_ROWS = intPreferencesKey("drawer_rows")
+        val FOLDER_COLUMNS = intPreferencesKey("folder_columns")
+        val DOCK_COLUMNS = intPreferencesKey("dock_columns")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
 
@@ -117,6 +129,19 @@ class LauncherRepository(private val context: Context) {
             doubleTapToLockEnabled = prefs[Keys.DOUBLE_TAP_LOCK] ?: true,
             swipeDownNotificationsEnabled = prefs[Keys.SWIPE_DOWN_NOTIF] ?: true,
             selectedIconPack = prefs[Keys.SELECTED_ICON_PACK] ?: "",
+            iconScalePercent = (prefs[Keys.ICON_SCALE_PERCENT] ?: 115).coerceIn(75, 135),
+            twoLineLabels = prefs[Keys.TWO_LINE_LABELS] ?: false,
+            labelSizeSp = (prefs[Keys.LABEL_SIZE_SP] ?: 12).coerceIn(10, 16),
+            labelColorMode = prefs[Keys.LABEL_COLOR_MODE]?.let {
+                runCatching { LabelColorMode.valueOf(it) }.getOrNull()
+            } ?: LabelColorMode.AUTO,
+            customLabelColorArgb = prefs[Keys.CUSTOM_LABEL_COLOR] ?: 0xFFF8FAFC,
+            homeColumns = (prefs[Keys.HOME_COLUMNS] ?: 5).coerceIn(4, 6),
+            homeRows = (prefs[Keys.HOME_ROWS] ?: 8).coerceIn(6, 10),
+            drawerColumns = (prefs[Keys.DRAWER_COLUMNS] ?: 5).coerceIn(4, 6),
+            drawerRows = (prefs[Keys.DRAWER_ROWS] ?: 8).coerceIn(5, 10),
+            folderColumns = (prefs[Keys.FOLDER_COLUMNS] ?: 4).coerceIn(3, 6),
+            dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 6),
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
         )
@@ -168,6 +193,17 @@ class LauncherRepository(private val context: Context) {
             prefs[Keys.DOUBLE_TAP_LOCK] = settings.doubleTapToLockEnabled
             prefs[Keys.SWIPE_DOWN_NOTIF] = settings.swipeDownNotificationsEnabled
             prefs[Keys.SELECTED_ICON_PACK] = settings.selectedIconPack
+            prefs[Keys.ICON_SCALE_PERCENT] = settings.iconScalePercent.coerceIn(75, 135)
+            prefs[Keys.TWO_LINE_LABELS] = settings.twoLineLabels
+            prefs[Keys.LABEL_SIZE_SP] = settings.labelSizeSp.coerceIn(10, 16)
+            prefs[Keys.LABEL_COLOR_MODE] = settings.labelColorMode.name
+            prefs[Keys.CUSTOM_LABEL_COLOR] = settings.customLabelColorArgb
+            prefs[Keys.HOME_COLUMNS] = settings.homeColumns.coerceIn(4, 6)
+            prefs[Keys.HOME_ROWS] = settings.homeRows.coerceIn(6, 10)
+            prefs[Keys.DRAWER_COLUMNS] = settings.drawerColumns.coerceIn(4, 6)
+            prefs[Keys.DRAWER_ROWS] = settings.drawerRows.coerceIn(5, 10)
+            prefs[Keys.FOLDER_COLUMNS] = settings.folderColumns.coerceIn(3, 6)
+            prefs[Keys.DOCK_COLUMNS] = settings.dockColumns.coerceIn(3, 6)
             prefs[Keys.AUTO_CHECK_UPDATES] = settings.autoCheckUpdates
             prefs[Keys.LAST_UPDATE_CHECK_MS] = settings.lastUpdateCheckMs
         }

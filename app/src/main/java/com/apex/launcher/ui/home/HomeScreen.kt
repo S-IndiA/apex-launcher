@@ -134,7 +134,17 @@ fun HomeScreen(
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
 
-    val labelColor = if (isLightWallpaper) ApexColors.DarkInkPrimary else ApexColors.TextPrimary
+    val labelColor = when (settings.labelColorMode) {
+        com.apex.launcher.model.LabelColorMode.AUTO -> if (isLightWallpaper) Color(0xFF1A1C1E) else ApexColors.TextPrimary
+        com.apex.launcher.model.LabelColorMode.LIGHT -> ApexColors.TextPrimary
+        com.apex.launcher.model.LabelColorMode.DARK -> Color(0xFF1A1C1E)
+        com.apex.launcher.model.LabelColorMode.CUSTOM -> Color(settings.customLabelColorArgb.toULong())
+    }
+    val homeCols = settings.homeColumns.coerceIn(4, 6)
+    val homeRows = settings.homeRows.coerceIn(6, 10)
+    val dockCols = settings.dockColumns.coerceIn(3, 6)
+    val scaledHomeIconDp = (52f * (settings.iconScalePercent / 100f)).coerceIn(34f, 74f).dp
+    val scaledDockIconDp = (54f * (settings.iconScalePercent / 100f)).coerceIn(36f, 72f).dp
     val homeScale by animateFloatAsState(
         targetValue = if (isEditMode) 0.96f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.82f),
@@ -150,15 +160,15 @@ fun HomeScreen(
     val hoveredGridCell: Pair<Int, Int>? = if (activeDrag != null && dropZones.gridRect.contains(Offset(dragPointerX, dragPointerY)) &&
         dropZones.cellWidthPx > 0f && dropZones.cellHeightPx > 0f
     ) {
-        val c = ((dragPointerX - dropZones.gridRect.left) / dropZones.cellWidthPx).toInt().coerceIn(0, GRID_COLUMNS - 1)
-        val r = ((dragPointerY - dropZones.gridRect.top) / dropZones.cellHeightPx).toInt().coerceIn(0, GRID_ROWS - 1)
+        val c = ((dragPointerX - dropZones.gridRect.left) / dropZones.cellWidthPx).toInt().coerceIn(0, homeCols - 1)
+        val r = ((dragPointerY - dropZones.gridRect.top) / dropZones.cellHeightPx).toInt().coerceIn(0, homeRows - 1)
         c to r
     } else null
 
     val hoveredDockSlot: Int? = if (activeDrag != null && dropZones.dockRect.contains(Offset(dragPointerX, dragPointerY)) &&
         dropZones.dockSlotWidthPx > 0f
     ) {
-        ((dragPointerX - dropZones.dockRect.left) / dropZones.dockSlotWidthPx).toInt().coerceIn(0, DOCK_SLOTS - 1)
+        ((dragPointerX - dropZones.dockRect.left) / dropZones.dockSlotWidthPx).toInt().coerceIn(0, dockCols - 1)
     } else null
 
     Box(
@@ -241,8 +251,8 @@ fun HomeScreen(
                         val rect = Rect(pos.x, pos.y, pos.x + size.width, pos.y + size.height)
                         onGridPositioned(
                             rect,
-                            size.width / GRID_COLUMNS.toFloat(),
-                            size.height / GRID_ROWS.toFloat(),
+                            size.width / homeCols.toFloat(),
+                            size.height / homeRows.toFloat(),
                         )
                     },
             ) {
@@ -251,8 +261,8 @@ fun HomeScreen(
 
                 // Subtle grid cell guides when dragging or in Edit Mode
                 if ((isEditMode || activeDrag != null) && cellW > 0f && cellH > 0f) {
-                    for (r in 0 until GRID_ROWS) {
-                        for (c in 0 until GRID_COLUMNS) {
+                    for (r in 0 until homeRows) {
+                        for (c in 0 until homeCols) {
                             val isClock = settings.clockBounds.contains(c, r)
                             val isHovered = hoveredGridCell == (c to r)
                             val borderColor = when {
@@ -396,8 +406,10 @@ fun HomeScreen(
                                             app = app,
                                             iconBitmap = getIcon(app),
                                             showLabel = settings.showAppLabelsOnHome,
+                                            twoLineLabels = settings.twoLineLabels,
+                                            labelSizeSp = settings.labelSizeSp,
                                             labelColor = labelColor,
-                                            iconSize = 48.dp,
+                                            iconSize = scaledHomeIconDp,
                                         )
                                     }
                                 }
@@ -408,8 +420,10 @@ fun HomeScreen(
                                         apps = folderApps,
                                         getIcon = getIcon,
                                         showLabel = settings.showAppLabelsOnHome,
+                                        twoLineLabels = settings.twoLineLabels,
+                                        labelSizeSp = settings.labelSizeSp,
                                         labelColor = labelColor,
-                                        iconSize = 48.dp,
+                                        iconSize = scaledHomeIconDp,
                                     )
                                 }
                             }
@@ -459,7 +473,7 @@ fun HomeScreen(
                         val size = coords.size
                         onDockPositioned(
                             Rect(pos.x, pos.y, pos.x + size.width, pos.y + size.height),
-                            size.width / DOCK_SLOTS.toFloat(),
+                            size.width / dockCols.toFloat(),
                         )
                     },
             ) {
@@ -467,7 +481,7 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    for (slot in 0 until DOCK_SLOTS) {
+                    for (slot in 0 until dockCols) {
                         val entry = dockEntries.firstOrNull { it.slot == slot }
                         val item = entry?.item
                         val isHovered = hoveredDockSlot == slot
@@ -543,7 +557,7 @@ fun HomeScreen(
                                             CircularAppBadge(
                                                 app = app,
                                                 iconBitmap = getIcon(app),
-                                                size = 50.dp,
+                                                size = scaledDockIconDp,
                                             )
                                         }
                                     }
@@ -552,7 +566,7 @@ fun HomeScreen(
                                         CircularFolderBadge(
                                             apps = folderApps,
                                             getIcon = getIcon,
-                                            size = 50.dp,
+                                            size = scaledDockIconDp,
                                         )
                                     }
                                     null -> Unit

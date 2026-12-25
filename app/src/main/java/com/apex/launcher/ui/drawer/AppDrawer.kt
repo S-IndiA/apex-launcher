@@ -379,6 +379,10 @@ fun AppDrawer(
                     apps = appsToShow,
                     folders = effectiveFolders,
                     allAppsByKey = allAppsByKey,
+                    drawerColumns = settings.drawerColumns,
+                    iconScalePercent = settings.iconScalePercent,
+                    twoLineLabels = settings.twoLineLabels,
+                    labelSizeSp = settings.labelSizeSp,
                     gridState = verticalGridState,
                     userScrollEnabled = isDrawerFullySettled,
                     getIcon = getIcon,
@@ -391,6 +395,11 @@ fun AppDrawer(
                 DrawerLayoutMode.PAGED -> PagedDrawerContent(
                     apps = appsToShow,
                     folders = effectiveFolders,
+                    drawerColumns = settings.drawerColumns,
+                    drawerRows = settings.drawerRows,
+                    iconScalePercent = settings.iconScalePercent,
+                    twoLineLabels = settings.twoLineLabels,
+                    labelSizeSp = settings.labelSizeSp,
                     workAppsSeparate = hasWorkProfile &&
                         (settings.workProfileLayout == WorkProfileLayout.START || settings.workProfileLayout == WorkProfileLayout.END),
                     workAtStart = settings.workProfileLayout == WorkProfileLayout.START,
@@ -575,6 +584,9 @@ private fun Windows11CategoryDrawerContent(
                 folder = folder,
                 apps = folderApps,
                 compact = settings.categoryGridColumns == 3,
+                iconScalePercent = settings.iconScalePercent,
+                twoLineLabels = settings.twoLineLabels,
+                labelSizeSp = settings.labelSizeSp,
                 getIcon = getIcon,
                 onAppClick = onAppClick,
                 onExpandFolder = { onFolderClick(folder) },
@@ -591,6 +603,9 @@ private fun Windows11CategoryCard(
     folder: DrawerFolder,
     apps: List<AppInfo>,
     compact: Boolean,
+    iconScalePercent: Int,
+    twoLineLabels: Boolean,
+    labelSizeSp: Int,
     getIcon: (AppInfo) -> ImageBitmap?,
     onAppClick: (AppInfo) -> Unit,
     onExpandFolder: () -> Unit,
@@ -600,9 +615,10 @@ private fun Windows11CategoryCard(
 ) {
     val haptics = LocalHapticFeedback.current
     val hasOverflow = apps.size >= 5
-    val iconSize = if (compact) 34.dp else 48.dp
-    val microSize = if (compact) 14.dp else 20.dp
-    val cardPadding = if (compact) 10.dp else 14.dp
+    val scale = (iconScalePercent / 100f).coerceIn(0.75f, 1.35f)
+    val iconSize = ((if (compact) 36f else 50f) * scale).coerceIn(28f, 68f).dp
+    val microSize = ((if (compact) 15f else 21f) * scale).coerceIn(11f, 28f).dp
+    val cardPadding = if (compact) 8.dp else 12.dp
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -747,9 +763,10 @@ private fun Windows11CategoryCard(
         Text(
             text = folder.title,
             color = ApexColors.TextPrimary,
-            fontSize = if (compact) 11.5.sp else 12.5.sp,
+            fontSize = labelSizeSp.sp,
+            lineHeight = (labelSizeSp + 2).sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
+            maxLines = if (twoLineLabels) 2 else 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -1143,6 +1160,10 @@ private fun VerticalDrawerContent(
     apps: List<AppInfo>,
     folders: List<DrawerFolder>,
     allAppsByKey: Map<String, AppInfo>,
+    drawerColumns: Int,
+    iconScalePercent: Int,
+    twoLineLabels: Boolean,
+    labelSizeSp: Int,
     gridState: LazyGridState,
     userScrollEnabled: Boolean,
     getIcon: (AppInfo) -> ImageBitmap?,
@@ -1152,10 +1173,11 @@ private fun VerticalDrawerContent(
     onUpdateDrag: (Float, Float) -> Unit,
     onEndDrag: () -> Unit,
 ) {
+    val iconSizeDp = (50f * (iconScalePercent / 100f)).coerceIn(34f, 70f).dp
     LazyVerticalGrid(
         state = gridState,
         userScrollEnabled = userScrollEnabled,
-        columns = GridCells.Fixed(GRID_COLUMNS),
+        columns = GridCells.Fixed(drawerColumns.coerceIn(4, 6)),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1165,6 +1187,9 @@ private fun VerticalDrawerContent(
             DraggableDrawerFolderItem(
                 folder = folder,
                 allAppsByKey = allAppsByKey,
+                iconSize = iconSizeDp,
+                twoLineLabels = twoLineLabels,
+                labelSizeSp = labelSizeSp,
                 getIcon = getIcon,
                 onFolderClick = onFolderClick,
                 onStartDragOut = onStartDragOut,
@@ -1176,6 +1201,9 @@ private fun VerticalDrawerContent(
             DraggableDrawerAppItem(
                 app = app,
                 iconBitmap = getIcon(app),
+                iconSize = iconSizeDp,
+                twoLineLabels = twoLineLabels,
+                labelSizeSp = labelSizeSp,
                 onAppClick = onAppClick,
                 onStartDragOut = onStartDragOut,
                 onUpdateDrag = onUpdateDrag,
@@ -1190,6 +1218,11 @@ private fun VerticalDrawerContent(
 private fun PagedDrawerContent(
     apps: List<AppInfo>,
     folders: List<DrawerFolder>,
+    drawerColumns: Int,
+    drawerRows: Int,
+    iconScalePercent: Int,
+    twoLineLabels: Boolean,
+    labelSizeSp: Int,
     workAppsSeparate: Boolean,
     workAtStart: Boolean,
     allAppsByKey: Map<String, AppInfo>,
@@ -1202,7 +1235,10 @@ private fun PagedDrawerContent(
     onUpdateDrag: (Float, Float) -> Unit,
     onEndDrag: () -> Unit,
 ) {
-    val pageSize = GRID_COLUMNS * 8
+    val cols = drawerColumns.coerceIn(4, 6)
+    val rows = drawerRows.coerceIn(5, 10)
+    val pageSize = cols * rows
+    val iconSizeDp = (50f * (iconScalePercent / 100f)).coerceIn(34f, 70f).dp
     val pages: List<Pair<List<DrawerFolder>, List<AppInfo>>> = remember(apps, folders, workAppsSeparate, workAtStart) {
         if (workAppsSeparate) {
             val personal = apps.filter { !it.isWorkProfile }
@@ -1237,7 +1273,7 @@ private fun PagedDrawerContent(
         ) { pageIndex ->
             val (pageFolders, pageApps) = pages[pageIndex]
             LazyVerticalGrid(
-                columns = GridCells.Fixed(GRID_COLUMNS),
+                columns = GridCells.Fixed(cols),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1246,6 +1282,9 @@ private fun PagedDrawerContent(
                     DraggableDrawerFolderItem(
                         folder = folder,
                         allAppsByKey = allAppsByKey,
+                        iconSize = iconSizeDp,
+                        twoLineLabels = twoLineLabels,
+                        labelSizeSp = labelSizeSp,
                         getIcon = getIcon,
                         onFolderClick = onFolderClick,
                         onStartDragOut = onStartDragOut,
@@ -1257,6 +1296,9 @@ private fun PagedDrawerContent(
                     DraggableDrawerAppItem(
                         app = app,
                         iconBitmap = getIcon(app),
+                        iconSize = iconSizeDp,
+                        twoLineLabels = twoLineLabels,
+                        labelSizeSp = labelSizeSp,
                         onAppClick = onAppClick,
                         onStartDragOut = onStartDragOut,
                         onUpdateDrag = onUpdateDrag,
@@ -1293,6 +1335,9 @@ private fun PagedDrawerContent(
 private fun DraggableDrawerAppItem(
     app: AppInfo,
     iconBitmap: ImageBitmap?,
+    iconSize: androidx.compose.ui.unit.Dp = 54.dp,
+    twoLineLabels: Boolean = false,
+    labelSizeSp: Int = 12,
     onAppClick: (AppInfo) -> Unit,
     onStartDragOut: (DragPayload) -> Unit,
     onUpdateDrag: (Float, Float) -> Unit,
@@ -1333,7 +1378,9 @@ private fun DraggableDrawerAppItem(
         LabeledAppIcon(
             app = app,
             iconBitmap = iconBitmap,
-            iconSize = 48.dp,
+            twoLineLabels = twoLineLabels,
+            labelSizeSp = labelSizeSp,
+            iconSize = iconSize,
         )
     }
 }
@@ -1342,6 +1389,9 @@ private fun DraggableDrawerAppItem(
 private fun DraggableDrawerFolderItem(
     folder: DrawerFolder,
     allAppsByKey: Map<String, AppInfo>,
+    iconSize: androidx.compose.ui.unit.Dp = 54.dp,
+    twoLineLabels: Boolean = false,
+    labelSizeSp: Int = 12,
     getIcon: (AppInfo) -> ImageBitmap?,
     onFolderClick: (DrawerFolder) -> Unit,
     onStartDragOut: (DragPayload) -> Unit,
@@ -1387,7 +1437,9 @@ private fun DraggableDrawerFolderItem(
             title = folder.title,
             apps = folderApps,
             getIcon = getIcon,
-            iconSize = 48.dp,
+            twoLineLabels = twoLineLabels,
+            labelSizeSp = labelSizeSp,
+            iconSize = iconSize,
         )
     }
 }

@@ -387,6 +387,13 @@ fun ApexLauncherRoot(
         ClockContrastMode.DARK -> true
     }
 
+    val effectiveLabelColor = when (settings.labelColorMode) {
+        com.apex.launcher.model.LabelColorMode.AUTO -> androidx.compose.ui.graphics.Color(0xFFF8FAFC)
+        com.apex.launcher.model.LabelColorMode.LIGHT -> androidx.compose.ui.graphics.Color(0xFFF8FAFC)
+        com.apex.launcher.model.LabelColorMode.DARK -> androidx.compose.ui.graphics.Color(0xFF1A1C1E)
+        com.apex.launcher.model.LabelColorMode.CUSTOM -> androidx.compose.ui.graphics.Color(settings.customLabelColorArgb.toULong())
+    }
+
     val anyFolderOpen = openHomeFolder != null || openDrawerFolder != null
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -532,6 +539,11 @@ fun ApexLauncherRoot(
             title = openHomeFolder?.title ?: "Folder",
             apps = openHomeFolder?.appKeys?.mapNotNull { allAppsByKey[it] }.orEmpty(),
             allApps = allApps,
+            folderColumns = settings.folderColumns,
+            iconScalePercent = settings.iconScalePercent,
+            twoLineLabels = settings.twoLineLabels,
+            labelSizeSp = settings.labelSizeSp,
+            labelColor = effectiveLabelColor,
             sortOrder = openHomeFolder?.let { folderSortOrders[it.id] } ?: FolderSortOrder.ALPHABETICAL,
             getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it, settings.selectedIconPack, perAppIconOverrides) },
             onTitleChanged = { newTitle ->
@@ -578,6 +590,11 @@ fun ApexLauncherRoot(
             title = openDrawerFolder?.title ?: "Folder",
             apps = openDrawerFolder?.appKeys?.mapNotNull { allAppsByKey[it] }.orEmpty(),
             allApps = allApps,
+            folderColumns = settings.folderColumns,
+            iconScalePercent = settings.iconScalePercent,
+            twoLineLabels = settings.twoLineLabels,
+            labelSizeSp = settings.labelSizeSp,
+            labelColor = effectiveLabelColor,
             sortOrder = openDrawerFolder?.let { folderSortOrders[it.id] } ?: FolderSortOrder.ALPHABETICAL,
             isWorkFolder = openDrawerFolder?.id == "__work_profile_folder__",
             isWorkQuiet = isWorkQuiet,

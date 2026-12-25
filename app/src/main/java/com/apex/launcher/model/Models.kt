@@ -129,6 +129,13 @@ enum class ClockContrastMode(val label: String) {
     DARK("Dark"),
 }
 
+enum class LabelColorMode(val label: String) {
+    AUTO("Auto"),
+    LIGHT("Light"),
+    DARK("Dark"),
+    CUSTOM("Custom"),
+}
+
 @Immutable
 data class LauncherSettings(
     val drawerLayoutMode: DrawerLayoutMode = DrawerLayoutMode.CATEGORY,
@@ -150,6 +157,17 @@ data class LauncherSettings(
     val doubleTapToLockEnabled: Boolean = true,
     val swipeDownNotificationsEnabled: Boolean = true,
     val selectedIconPack: String = "", // "" = System Default (Stock)
+    val iconScalePercent: Int = 115, // 75..135 in 5% steps
+    val twoLineLabels: Boolean = false,
+    val labelSizeSp: Int = 12, // 10..16
+    val labelColorMode: LabelColorMode = LabelColorMode.AUTO,
+    val customLabelColorArgb: Long = 0xFFF8FAFC,
+    val homeColumns: Int = GRID_COLUMNS, // 4..6
+    val homeRows: Int = GRID_ROWS, // 6..10
+    val drawerColumns: Int = GRID_COLUMNS, // 4..6
+    val drawerRows: Int = GRID_ROWS, // 5..10
+    val folderColumns: Int = 4, // 3..6
+    val dockColumns: Int = DOCK_SLOTS, // 3..6
     val autoCheckUpdates: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
 )

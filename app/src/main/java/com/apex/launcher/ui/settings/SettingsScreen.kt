@@ -54,6 +54,7 @@ import com.apex.launcher.model.CategorySortOrder
 import com.apex.launcher.model.ClockContrastMode
 import com.apex.launcher.model.DrawerLayoutMode
 import com.apex.launcher.model.IconPackInfo
+import com.apex.launcher.model.LabelColorMode
 import com.apex.launcher.model.LauncherSettings
 import com.apex.launcher.model.TabAlignment
 import com.apex.launcher.model.WorkProfileLayout
@@ -139,6 +140,72 @@ fun SettingsScreen(
                     labelOf = { it.label },
                     onSelect = { onIconPackChanged(it.packageName) },
                 )
+                // Icon Size slider (75%..135%, 5% steps, default 115%)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Icon Size: ${settings.iconScalePercent}%", color = ApexColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "Reset",
+                        color = ApexColors.Accent,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.clickable { onUpdateSettings(settings.copy(iconScalePercent = 115)) },
+                    )
+                }
+                androidx.compose.material3.Slider(
+                    value = settings.iconScalePercent.toFloat(),
+                    onValueChange = { onUpdateSettings(settings.copy(iconScalePercent = ((it / 5f).toInt() * 5).coerceIn(75, 135))) },
+                    valueRange = 75f..135f,
+                    steps = 11,
+                )
+                CompactToggleRow(
+                    title = "Two-Line Labels",
+                    checked = settings.twoLineLabels,
+                    onCheckedChange = { onUpdateSettings(settings.copy(twoLineLabels = it)) },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Label Size: ${settings.labelSizeSp}sp", color = ApexColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+                androidx.compose.material3.Slider(
+                    value = settings.labelSizeSp.toFloat(),
+                    onValueChange = { onUpdateSettings(settings.copy(labelSizeSp = it.toInt().coerceIn(10, 16))) },
+                    valueRange = 10f..16f,
+                    steps = 5,
+                )
+                SegmentedPill(
+                    options = LabelColorMode.entries.map { it to it.label },
+                    selected = settings.labelColorMode,
+                    onSelect = { onUpdateSettings(settings.copy(labelColorMode = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (settings.labelColorMode == LabelColorMode.CUSTOM) {
+                    val swatches = listOf(0xFFF8FAFC, 0xFF38BDF8, 0xFFA78BFA, 0xFF34D399, 0xFFFBBF24, 0xFFF87171, 0xFF1A1C1E)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        swatches.forEach { argb ->
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(Color(argb.toULong()))
+                                    .border(
+                                        width = if (settings.customLabelColorArgb == argb) 2.5.dp else 1.dp,
+                                        color = if (settings.customLabelColorArgb == argb) ApexColors.Accent else Color(0x44FFFFFF),
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                    )
+                                    .clickable { onUpdateSettings(settings.copy(customLabelColorArgb = argb)) },
+                            )
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -234,6 +301,54 @@ fun SettingsScreen(
                     labelOf = { it.label },
                     onSelect = { onUpdateSettings(settings.copy(workProfileLayout = it)) },
                 )
+                // Compact Grid Dimension Pickers
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CompactDropdownRow(
+                        title = "Home",
+                        subtitle = "${settings.homeColumns}×${settings.homeRows}",
+                        selected = settings.homeColumns,
+                        options = listOf(4, 5, 6),
+                        labelOf = { "$it cols" },
+                        onSelect = { onUpdateSettings(settings.copy(homeColumns = it)) },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SegmentedPill(
+                        options = listOf(6, 7, 8, 9, 10).map { it to "${it}r" },
+                        selected = settings.homeRows,
+                        onSelect = { onUpdateSettings(settings.copy(homeRows = it)) },
+                        modifier = Modifier.weight(1.3f),
+                    )
+                    SegmentedPill(
+                        options = listOf(3, 4, 5, 6).map { it to "${it}d" },
+                        selected = settings.dockColumns,
+                        onSelect = { onUpdateSettings(settings.copy(dockColumns = it)) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SegmentedPill(
+                        options = listOf(4, 5, 6).map { it to "${it}dc" },
+                        selected = settings.drawerColumns,
+                        onSelect = { onUpdateSettings(settings.copy(drawerColumns = it)) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    SegmentedPill(
+                        options = listOf(3, 4, 5, 6).map { it to "${it}fc" },
+                        selected = settings.folderColumns,
+                        onSelect = { onUpdateSettings(settings.copy(folderColumns = it)) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             // Card 3: Gestures & System

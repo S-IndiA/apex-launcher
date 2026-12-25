@@ -173,12 +173,14 @@ fun LabeledAppIcon(
     app: AppInfo,
     iconBitmap: ImageBitmap?,
     showLabel: Boolean = true,
+    twoLineLabels: Boolean = false,
+    labelSizeSp: Int = 12,
     labelColor: Color = ApexColors.TextPrimary,
-    iconSize: Dp = 50.dp,
+    iconSize: Dp = 56.dp,
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.padding(horizontal = 2.dp, vertical = 4.dp),
+        modifier = modifier.padding(horizontal = 2.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -188,16 +190,17 @@ fun LabeledAppIcon(
             size = iconSize,
         )
         if (showLabel) {
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = app.label,
                 color = labelColor,
-                fontSize = 11.5.sp,
+                fontSize = labelSizeSp.sp,
+                lineHeight = (labelSizeSp + 2).sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = if (twoLineLabels) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(68.dp),
+                modifier = Modifier.width(74.dp),
             )
         }
     }
@@ -209,12 +212,14 @@ fun LabeledFolderIcon(
     apps: List<AppInfo>,
     getIcon: (AppInfo) -> ImageBitmap?,
     showLabel: Boolean = true,
+    twoLineLabels: Boolean = false,
+    labelSizeSp: Int = 12,
     labelColor: Color = ApexColors.TextPrimary,
-    iconSize: Dp = 50.dp,
+    iconSize: Dp = 56.dp,
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.padding(horizontal = 2.dp, vertical = 4.dp),
+        modifier = modifier.padding(horizontal = 2.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -224,16 +229,17 @@ fun LabeledFolderIcon(
             size = iconSize,
         )
         if (showLabel) {
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = title,
                 color = labelColor,
-                fontSize = 11.5.sp,
+                fontSize = labelSizeSp.sp,
+                lineHeight = (labelSizeSp + 2).sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = if (twoLineLabels) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(68.dp),
+                modifier = Modifier.width(74.dp),
             )
         }
     }

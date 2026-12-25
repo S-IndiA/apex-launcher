@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -76,6 +77,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -103,6 +105,11 @@ fun FolderOverlay(
     title: String,
     apps: List<AppInfo>,
     allApps: List<AppInfo> = apps,
+    folderColumns: Int = 4,
+    iconScalePercent: Int = 115,
+    twoLineLabels: Boolean = false,
+    labelSizeSp: Int = 12,
+    labelColor: Color = ApexColors.TextPrimary,
     sortOrder: FolderSortOrder = FolderSortOrder.ALPHABETICAL,
     isWorkFolder: Boolean = false,
     isWorkQuiet: Boolean = false,
@@ -179,7 +186,7 @@ fun FolderOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.80f))
+                .background(Color.Black.copy(alpha = 0.85f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -198,79 +205,49 @@ fun FolderOverlay(
                     animationSpec = spring(dampingRatio = 0.92f, stiffness = 750f),
                 ) + fadeOut(),
             ) {
+                // Borderless, full edge-to-edge open folder (no card border, no side margins, no rounded box)
                 Column(
                     modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                         .fillMaxWidth()
-                        .heightIn(min = 240.dp, max = maxPanelHeight)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .heightIn(min = 260.dp, max = (screenHeightDp * 0.82f).dp)
                         .graphicsLayer {
                             translationY = animatedOffsetY
                         }
                         .nestedScroll(swipeDownNested)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xFF141820).copy(alpha = 0.96f))
-                        .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(28.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {},
                         )
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onVerticalDrag = { _, dy ->
+                                    if (dy > 0f || dragOffsetY > 0f) {
+                                        dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (dragOffsetY > 120f) {
+                                        dragOffsetY = 0f
+                                        onDismiss()
+                                    } else {
+                                        dragOffsetY = 0f
+                                    }
+                                },
+                                onDragCancel = { dragOffsetY = 0f },
+                            )
+                        },
                 ) {
-                    // Subtle top drag handle to swipe down & close
-                    Box(
+                    // Top-right action bar (3-dot ⋮ menu + optional Work Profile toggle)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pointerInput(Unit) {
-                                detectVerticalDragGestures(
-                                    onVerticalDrag = { _, dy ->
-                                        if (dy > 0f || dragOffsetY > 0f) {
-                                            dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        if (dragOffsetY > 120f) {
-                                            dragOffsetY = 0f
-                                            onDismiss()
-                                        } else {
-                                            dragOffsetY = 0f
-                                        }
-                                    },
-                                    onDragCancel = { dragOffsetY = 0f },
-                                )
-                            }
-                            .padding(bottom = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(38.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0x55FFFFFF)),
-                        )
-                    }
-
-                    // Header Row: Folder Title + optional Work Profile Toggle + 3-dot Overflow Menu (⋮)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = title,
-                            color = ApexColors.TextPrimary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(enabled = !isWorkFolder) {
-                                    renameDraft = title
-                                    showRenameDialog = true
-                                },
-                        )
                         if (isWorkFolder && onToggleWorkQuiet != null) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -357,15 +334,40 @@ fun FolderOverlay(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-                    HorizontalDivider(color = Color(0x1EFFFFFF))
-                    Spacer(modifier = Modifier.height(10.dp))
+                    // Large centered folder/category title
+                    Text(
+                        text = title,
+                        color = ApexColors.TextPrimary,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isWorkFolder) {
+                                renameDraft = title
+                                showRenameDialog = true
+                            }
+                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                    )
+
+                    // Full-width edge-to-edge horizontal divider line
+                    HorizontalDivider(
+                        modifier = Modifier.fillMaxWidth(),
+                        thickness = 1.dp,
+                        color = Color(0x38FFFFFF),
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    val scaledIconDp = (52f * (iconScalePercent / 100f)).coerceIn(36f, 72f).dp
 
                     if (sortedApps.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
+                                .padding(vertical = 40.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -376,10 +378,10 @@ fun FolderOverlay(
                         }
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            columns = GridCells.Fixed(folderColumns.coerceIn(3, 6)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             items(sortedApps, key = { it.componentKey }) { app ->
@@ -401,12 +403,16 @@ fun FolderOverlay(
                                     LabeledAppIcon(
                                         app = app,
                                         iconBitmap = getIcon(app),
-                                        iconSize = 50.dp,
+                                        twoLineLabels = twoLineLabels,
+                                        labelSizeSp = labelSizeSp,
+                                        labelColor = labelColor,
+                                        iconSize = scaledIconDp,
                                     )
                                 }
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(18.dp))
                 }
             }
         }
