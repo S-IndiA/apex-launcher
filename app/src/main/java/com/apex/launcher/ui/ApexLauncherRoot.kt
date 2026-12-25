@@ -1,6 +1,7 @@
 package com.apex.launcher.ui
 
 import android.content.Intent
+import android.os.Build
 import android.provider.AlarmClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -18,12 +19,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.apex.launcher.data.AppLoader
 import com.apex.launcher.data.LauncherRepository
+import com.apex.launcher.data.UpdateInfo
+import com.apex.launcher.data.UpdateManager
 import com.apex.launcher.model.AppInfo
 import com.apex.launcher.model.DOCK_SLOTS
 import com.apex.launcher.model.DockEntry
@@ -31,6 +38,7 @@ import com.apex.launcher.model.DragPayload
 import com.apex.launcher.model.DragSource
 import com.apex.launcher.model.DrawerFolder
 import com.apex.launcher.model.DrawerLayoutMode
+import com.apex.launcher.model.FolderSortOrder
 import com.apex.launcher.model.GRID_COLUMNS
 import com.apex.launcher.model.GRID_ROWS
 import com.apex.launcher.model.GridBounds
@@ -66,6 +74,7 @@ fun ApexLauncherRoot(
     var drawerFolders by remember { mutableStateOf<List<DrawerFolder>>(emptyList()) }
     var categoryOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var perAppIconOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var folderSortOrders by remember { mutableStateOf<Map<String, FolderSortOrder>>(emptyMap()) }
     var installedIconPacks by remember { mutableStateOf<List<IconPackInfo>>(emptyList()) }
     var allApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var hasWorkProfile by remember { mutableStateOf(false) }
@@ -73,10 +82,17 @@ fun ApexLauncherRoot(
     var isLightWallpaper by remember { mutableStateOf(false) }
 
     var isDrawerOpen by remember { mutableStateOf(false) }
+    var drawerOpenProgress by remember { mutableFloatStateOf(0f) }
     var isSettingsOpen by remember { mutableStateOf(openSettingsInitially) }
     var isCategoryManagerOpen by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
     var showLockPermissionDialog by remember { mutableStateOf(false) }
+
+    // Updater state
+    var updateStatusText by remember { mutableStateOf("") }
+    var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
 
     LaunchedEffect(openSettingsRequestCount) {
         if (openSettingsRequestCount > 0) {
@@ -128,8 +144,25 @@ fun ApexLauncherRoot(
         drawerFolders = persisted.drawerFolders
         categoryOverrides = persisted.categoryOverrides
         perAppIconOverrides = persisted.perAppIconOverrides
+        folderSortOrders = persisted.folderSortOrders
         isLightWallpaper = SystemActions.isWallpaperLight(context)
         installedIconPacks = appLoader.iconPackManager.discoverIconPacks()
+
+        // Rate-limited auto-check for updates (max once per 12h)
+        if (persisted.settings.autoCheckUpdates &&
+            System.currentTimeMillis() - persisted.settings.lastUpdateCheckMs > UpdateManager.TWELVE_HOURS_MS
+        ) {
+            scope.launch {
+                val res = UpdateManager.checkForUpdates()
+                res.onSuccess { info ->
+                    availableUpdate = info
+                    updateStatusText = if (info.isNewer) "Update v${info.versionName} available" else "You are up to date"
+                    val updated = settings.copy(lastUpdateCheckMs = System.currentTimeMillis())
+                    settings = updated
+                    repository.saveSettings(updated)
+                }
+            }
+        }
 
         val loadedApps = appLoader.loadApps(
             customCategoryOverrides = persisted.categoryOverrides,
@@ -348,128 +381,162 @@ fun ApexLauncherRoot(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        HomeScreen(
-            settings = settings,
-            workspaceItems = workspaceItems,
-            dockEntries = dockEntries,
-            allAppsByKey = allAppsByKey,
-            isLightWallpaper = isLightWallpaper,
-            isEditMode = isEditMode,
-            activeDrag = activeDrag,
-            dragPointerX = dragPointerX,
-            dragPointerY = dragPointerY,
-            dropZones = dropZones,
-            onGridPositioned = { rect, cellW, cellH ->
-                dropZones = dropZones.copy(gridRect = rect, cellWidthPx = cellW, cellHeightPx = cellH)
-            },
-            onDockPositioned = { rect, slotW ->
-                dropZones = dropZones.copy(dockRect = rect, dockSlotWidthPx = slotW)
-            },
-            getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it) },
-            onAppClick = { appLoader.launchApp(it) },
-            onFolderClick = { openHomeFolderId = it.id },
-            onClockBoundsChanged = { bounds -> updateSettings(settings.copy(clockBounds = bounds.clamped())) },
-            onEnterEditMode = { isEditMode = true },
-            onExitEditMode = { isEditMode = false },
-            onOpenDrawer = { isDrawerOpen = true },
-            onSwipeDownNotifications = { SystemActions.expandNotificationShade(context) },
-            onDoubleTapLock = {
-                if (!SystemActions.tryLockScreen(context)) {
-                    showLockPermissionDialog = true
-                }
-            },
-            onOpenSettings = {
-                isEditMode = false
-                isSettingsOpen = true
-            },
-            onOpenWallpaperPicker = { SystemActions.openWallpaperPicker(context) },
-            onOpenClockApp = {
-                val intent = Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(intent) }
-            },
-            onStartDrag = { payload ->
-                activeDrag = payload
-                dragPointerX = payload.startX
-                dragPointerY = payload.startY
-            },
-            onUpdateDrag = { dx, dy ->
-                dragPointerX += dx
-                dragPointerY += dy
-            },
-            onEndDrag = { handleDrop() },
-        )
+    val anyFolderOpen = openHomeFolder != null || openDrawerFolder != null
 
-        AppDrawer(
-            visible = isDrawerOpen,
-            allApps = allApps,
-            allAppsByKey = allAppsByKey,
-            drawerFolders = drawerFolders,
-            settings = settings,
-            hasWorkProfile = hasWorkProfile,
-            isWorkQuiet = isWorkQuiet,
-            getIcon = {
-                appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(
-                    it,
-                    selectedIconPack = settings.selectedIconPack,
-                    circularMask = settings.circularIconMask,
-                    perAppIconOverrides = perAppIconOverrides,
-                )
-            },
-            onAppClick = {
-                isDrawerOpen = false
-                appLoader.launchApp(it)
-            },
-            onFolderClick = { folder ->
-                if (folder.id.startsWith("cat::")) {
-                    openCategoryFolder = folder
-                } else {
-                    openDrawerFolderId = folder.id
-                }
-            },
-            onStartDragOut = { payload ->
-                // Auto-dismiss drawer so user can drop straight onto Home Screen or Dock
-                isDrawerOpen = false
-                activeDrag = payload
-                dragPointerX = payload.startX
-                dragPointerY = payload.startY
-            },
-            onUpdateDrag = { dx, dy ->
-                dragPointerX += dx
-                dragPointerY += dy
-            },
-            onEndDrag = { handleDrop() },
-            onToggleWorkQuiet = { quiet ->
-                appLoader.setWorkProfileQuiet(quiet)
-                isWorkQuiet = quiet
-                reloadApps()
-            },
-            onOpenSettings = {
-                isDrawerOpen = false
-                isSettingsOpen = true
-            },
-            onOpenCategoryManager = {
-                isCategoryManagerOpen = true
-            },
-            onKeepCategoryMode = {
-                updateSettings(settings.copy(categoryOnboardingCompleted = true, drawerLayoutMode = DrawerLayoutMode.CATEGORY))
-            },
-            onSwitchDrawerMode = { mode ->
-                updateSettings(settings.copy(categoryOnboardingCompleted = true, drawerLayoutMode = mode))
-            },
-            onUpdateSettings = ::updateSettings,
-            onClose = { isDrawerOpen = false },
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (anyFolderOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Modifier.blur(28.dp)
+                    } else {
+                        Modifier
+                    }
+                ),
+        ) {
+            HomeScreen(
+                settings = settings,
+                workspaceItems = workspaceItems,
+                dockEntries = dockEntries,
+                allAppsByKey = allAppsByKey,
+                isLightWallpaper = isLightWallpaper,
+                isEditMode = isEditMode,
+                activeDrag = activeDrag,
+                dragPointerX = dragPointerX,
+                dragPointerY = dragPointerY,
+                dropZones = dropZones,
+                onGridPositioned = { rect, cellW, cellH ->
+                    dropZones = dropZones.copy(gridRect = rect, cellWidthPx = cellW, cellHeightPx = cellH)
+                },
+                onDockPositioned = { rect, slotW ->
+                    dropZones = dropZones.copy(dockRect = rect, dockSlotWidthPx = slotW)
+                },
+                getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it) },
+                onAppClick = { appLoader.launchApp(it) },
+                onFolderClick = { openHomeFolderId = it.id },
+                onClockBoundsChanged = { bounds -> updateSettings(settings.copy(clockBounds = bounds.clamped())) },
+                onEnterEditMode = { isEditMode = true },
+                onExitEditMode = { isEditMode = false },
+                onOpenDrawer = { isDrawerOpen = true },
+                onSwipeDownNotifications = { SystemActions.expandNotificationShade(context) },
+                onDoubleTapLock = {
+                    if (!SystemActions.tryLockScreen(context)) {
+                        showLockPermissionDialog = true
+                    }
+                },
+                onOpenSettings = {
+                    isEditMode = false
+                    isSettingsOpen = true
+                },
+                onOpenWallpaperPicker = { SystemActions.openWallpaperPicker(context) },
+                onOpenClockApp = {
+                    val intent = Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                },
+                onStartDrag = { payload ->
+                    activeDrag = payload
+                    dragPointerX = payload.startX
+                    dragPointerY = payload.startY
+                },
+                onUpdateDrag = { dx, dy ->
+                    dragPointerX += dx
+                    dragPointerY += dy
+                },
+                onEndDrag = { handleDrop() },
+                modifier = Modifier.graphicsLayer {
+                    val p = drawerOpenProgress
+                    val s = lerp(1f, 0.96f, p)
+                    scaleX = s
+                    scaleY = s
+                    alpha = lerp(1f, 0.6f, p)
+                },
+            )
+
+            AppDrawer(
+                visible = isDrawerOpen,
+                allApps = allApps,
+                allAppsByKey = allAppsByKey,
+                drawerFolders = drawerFolders,
+                settings = settings,
+                hasWorkProfile = hasWorkProfile,
+                isWorkQuiet = isWorkQuiet,
+                getIcon = {
+                    appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(
+                        it,
+                        selectedIconPack = settings.selectedIconPack,
+                        circularMask = settings.circularIconMask,
+                        perAppIconOverrides = perAppIconOverrides,
+                    )
+                },
+                onAppClick = {
+                    isDrawerOpen = false
+                    appLoader.launchApp(it)
+                },
+                onFolderClick = { folder ->
+                    if (folder.id.startsWith("cat::")) {
+                        openCategoryFolder = folder
+                    } else {
+                        openDrawerFolderId = folder.id
+                    }
+                },
+                onStartDragOut = { payload ->
+                    // Auto-dismiss drawer so user can drop straight onto Home Screen or Dock
+                    isDrawerOpen = false
+                    activeDrag = payload
+                    dragPointerX = payload.startX
+                    dragPointerY = payload.startY
+                },
+                onUpdateDrag = { dx, dy ->
+                    dragPointerX += dx
+                    dragPointerY += dy
+                },
+                onEndDrag = { handleDrop() },
+                onToggleWorkQuiet = { quiet ->
+                    appLoader.setWorkProfileQuiet(quiet)
+                    isWorkQuiet = quiet
+                    reloadApps()
+                },
+                onOpenSettings = {
+                    isDrawerOpen = false
+                    isSettingsOpen = true
+                },
+                onOpenCategoryManager = {
+                    isCategoryManagerOpen = true
+                },
+                onKeepCategoryMode = {
+                    updateSettings(settings.copy(categoryOnboardingCompleted = true, drawerLayoutMode = DrawerLayoutMode.CATEGORY))
+                },
+                onSwitchDrawerMode = { mode ->
+                    updateSettings(settings.copy(categoryOnboardingCompleted = true, drawerLayoutMode = mode))
+                },
+                onUpdateSettings = ::updateSettings,
+                onDrawerOpenProgress = { drawerOpenProgress = it },
+                onClose = { isDrawerOpen = false },
+            )
+        }
 
         // Home Folder Modal
         FolderOverlay(
             visible = openHomeFolder != null,
             title = openHomeFolder?.title ?: "Folder",
             apps = openHomeFolder?.appKeys?.mapNotNull { allAppsByKey[it] }.orEmpty(),
-            getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it) },
+            allApps = allApps,
+            sortOrder = openHomeFolder?.let { folderSortOrders[it.id] } ?: FolderSortOrder.ALPHABETICAL,
+            getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it, settings.selectedIconPack, settings.circularIconMask, perAppIconOverrides) },
             onTitleChanged = { newTitle ->
                 val f = openHomeFolder ?: return@FolderOverlay
                 saveWorkspace(workspaceItems.map { if (it.id == f.id && it is WorkspaceItem.FolderItem) it.copy(title = newTitle) else it })
+            },
+            onSortOrderChanged = { order ->
+                val f = openHomeFolder ?: return@FolderOverlay
+                val next = folderSortOrders + (f.id to order)
+                folderSortOrders = next
+                scope.launch { repository.saveFolderSortOrders(next) }
+            },
+            onAppsUpdated = { selected ->
+                val f = openHomeFolder ?: return@FolderOverlay
+                saveWorkspace(workspaceItems.map { if (it.id == f.id && it is WorkspaceItem.FolderItem) it.copy(appKeys = selected.toList()) else it })
             },
             onAppClick = { appLoader.launchApp(it) },
             onRemoveAppFromFolder = { app ->
@@ -500,6 +567,15 @@ fun ApexLauncherRoot(
             visible = openDrawerFolder != null,
             title = openDrawerFolder?.title ?: "Folder",
             apps = openDrawerFolder?.appKeys?.mapNotNull { allAppsByKey[it] }.orEmpty(),
+            allApps = allApps,
+            sortOrder = openDrawerFolder?.let { folderSortOrders[it.id] } ?: FolderSortOrder.ALPHABETICAL,
+            isWorkFolder = openDrawerFolder?.id == "__work_profile_folder__",
+            isWorkQuiet = isWorkQuiet,
+            onToggleWorkQuiet = { quiet ->
+                appLoader.setWorkProfileQuiet(quiet)
+                isWorkQuiet = quiet
+                reloadApps()
+            },
             getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it, settings.selectedIconPack, settings.circularIconMask, perAppIconOverrides) },
             onTitleChanged = { newTitle ->
                 val f = openDrawerFolder ?: return@FolderOverlay
@@ -510,6 +586,33 @@ fun ApexLauncherRoot(
                     updateSettings(settings.copy(categoryRenames = settings.categoryRenames + (key to newTitle)))
                 } else {
                     saveDrawerFolders(drawerFolders.map { if (it.id == f.id) it.copy(title = newTitle) else it })
+                }
+            },
+            onSortOrderChanged = { order ->
+                val f = openDrawerFolder ?: return@FolderOverlay
+                val next = folderSortOrders + (f.id to order)
+                folderSortOrders = next
+                scope.launch { repository.saveFolderSortOrders(next) }
+            },
+            onAppsUpdated = { selected ->
+                val f = openDrawerFolder ?: return@FolderOverlay
+                if (f.id == "__work_profile_folder__") return@FolderOverlay
+                if (f.id.startsWith("cat::")) {
+                    val catKey = f.id.removePrefix("cat::")
+                    val updated = categoryOverrides.toMutableMap()
+                    for (app in allApps) {
+                        if (app.componentKey in selected) {
+                            updated[app.componentKey] = catKey
+                        } else if (updated[app.componentKey] == catKey) {
+                            updated.remove(app.componentKey)
+                        }
+                    }
+                    categoryOverrides = updated
+                    scope.launch { repository.saveCategoryOverrides(updated) }
+                    openCategoryFolder = f.copy(appKeys = selected.toList())
+                    reloadApps(overrides = updated)
+                } else {
+                    saveDrawerFolders(drawerFolders.map { if (it.id == f.id) it.copy(appKeys = selected.toList()) else it })
                 }
             },
             onAppClick = {
@@ -606,6 +709,38 @@ fun ApexLauncherRoot(
                 onRequestDeviceAdmin = { SystemActions.requestDeviceAdmin(context) },
                 onRequestDefaultLauncher = { SystemActions.requestDefaultLauncher(context) },
                 onResetClockBounds = { updateSettings(settings.copy(clockBounds = GridBounds(0, 0, 5, 4))) },
+                updateStatusText = updateStatusText,
+                availableUpdate = availableUpdate,
+                isCheckingUpdate = isCheckingUpdate,
+                downloadProgress = downloadProgress,
+                onCheckForUpdates = {
+                    isCheckingUpdate = true
+                    updateStatusText = "Checking GitHub Releases…"
+                    scope.launch {
+                        val res = UpdateManager.checkForUpdates()
+                        isCheckingUpdate = false
+                        res.onSuccess { info ->
+                            availableUpdate = info
+                            updateStatusText = if (info.isNewer) "Update v${info.versionName} available!" else "You're on the latest version"
+                            updateSettings(settings.copy(lastUpdateCheckMs = System.currentTimeMillis()))
+                        }.onFailure { err ->
+                            updateStatusText = "Check failed: ${err.message ?: "offline"}"
+                        }
+                    }
+                },
+                onInstallUpdate = { info ->
+                    downloadProgress = 0f
+                    updateStatusText = "Downloading v${info.versionName}…"
+                    scope.launch {
+                        val res = UpdateManager.downloadAndInstallApk(context, info) { progress ->
+                            downloadProgress = progress
+                        }
+                        downloadProgress = null
+                        res.onFailure { err ->
+                            updateStatusText = "Download failed: ${err.message}"
+                        }
+                    }
+                },
                 onBack = { isSettingsOpen = false },
             )
         }

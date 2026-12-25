@@ -1,8 +1,8 @@
 package com.apex.launcher.ui.drawer
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,13 +49,11 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -89,6 +87,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -98,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.apex.launcher.data.SmartCategoryEngine
 import com.apex.launcher.model.AppInfo
 import com.apex.launcher.model.CategorySortOrder
@@ -137,61 +139,99 @@ fun AppDrawer(
     onKeepCategoryMode: () -> Unit,
     onSwitchDrawerMode: (DrawerLayoutMode) -> Unit,
     onUpdateSettings: (LauncherSettings) -> Unit,
+    onDrawerOpenProgress: (Float) -> Unit = {},
     onClose: () -> Unit,
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val containerHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }.coerceAtLeast(1f)
+    val dismissThresholdPx = containerHeightPx * 0.18f
+    val dismissVelocityPx = with(density) { 900.dp.toPx() }
 
-    // Swipe-down to dismiss drawer smoothly via NestedScrollConnection
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    val animatedOffsetY by animateFloatAsState(
-        targetValue = dragOffsetY,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.85f),
-        label = "drawerSwipeOffset",
-    )
-    val dismissNestedScroll = remember {
+    // 0f = fully open, 1f = fully closed
+    val closeProgress = remember { Animatable(1f) }
+    var shouldRender by remember { mutableStateOf(visible) }
+
+    fun triggerClose(initialVelocityPxPerSec: Float = 0f) {
+        // Clear focus & hide keyboard immediately on frame 0
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        scope.launch {
+            closeProgress.animateTo(
+                targetValue = 1f,
+                initialVelocity = (initialVelocityPxPerSec / containerHeightPx).coerceAtLeast(0f),
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = 750f),
+            )
+            shouldRender = false
+            searchQuery = ""
+            onClose()
+        }
+    }
+
+    LaunchedEffect(closeProgress.value) {
+        onDrawerOpenProgress(1f - closeProgress.value)
+    }
+
+    LaunchedEffect(visible, settings.quickKeyboard) {
+        if (visible) {
+            shouldRender = true
+            closeProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 680f),
+            )
+            if (settings.quickKeyboard) {
+                runCatching {
+                    focusRequester.requestFocus()
+                    keyboardController?.show()
+                }
+            }
+        } else if (shouldRender) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            closeProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = 750f),
+            )
+            shouldRender = false
+            searchQuery = ""
+        }
+    }
+
+    val dismissNestedScroll = remember(containerHeightPx, dismissThresholdPx, dismissVelocityPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (dragOffsetY > 0f && available.y < 0f) {
-                    val consumed = available.y.coerceAtLeast(-dragOffsetY)
-                    dragOffsetY += consumed
-                    return Offset(0f, consumed)
+                val cur = closeProgress.value
+                if (cur > 0f && available.y < 0f) {
+                    val deltaP = (available.y / containerHeightPx)
+                    val next = (cur + deltaP).coerceIn(0f, 1f)
+                    scope.launch { closeProgress.snapTo(next) }
+                    return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (available.y > 0f) {
-                    dragOffsetY = (dragOffsetY + available.y).coerceAtLeast(0f)
+                    val next = (closeProgress.value + available.y / containerHeightPx).coerceIn(0f, 1f)
+                    scope.launch { closeProgress.snapTo(next) }
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (dragOffsetY > 180f || (dragOffsetY > 60f && available.y > 900f)) {
-                    dragOffsetY = 0f
-                    keyboardController?.hide()
-                    onClose()
+                val offsetPx = closeProgress.value * containerHeightPx
+                if (offsetPx > dismissThresholdPx || (offsetPx > 40f && available.y > dismissVelocityPx)) {
+                    triggerClose(available.y)
                 } else {
-                    dragOffsetY = 0f
+                    closeProgress.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 750f))
                 }
                 return Velocity.Zero
             }
-        }
-    }
-
-    LaunchedEffect(visible, settings.quickKeyboard) {
-        dragOffsetY = 0f
-        if (visible && settings.quickKeyboard) {
-            runCatching {
-                focusRequester.requestFocus()
-                keyboardController?.show()
-            }
-        } else if (!visible) {
-            searchQuery = ""
-            keyboardController?.hide()
         }
     }
 
@@ -217,10 +257,7 @@ fun AppDrawer(
             selectedTabIndex = selectedTabIndex,
             onSelectTab = { selectedTabIndex = it },
             onOpenSettings = onOpenSettings,
-            onClose = {
-                keyboardController?.hide()
-                onClose()
-            },
+            onClose = { triggerClose() },
         )
     }
 
@@ -230,23 +267,26 @@ fun AppDrawer(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(Unit) {
+                    .pointerInput(containerHeightPx, dismissThresholdPx) {
                         detectVerticalDragGestures(
                             onVerticalDrag = { _, dy ->
-                                if (dy > 0 || dragOffsetY > 0) {
-                                    dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
-                                }
+                                val next = (closeProgress.value + dy / containerHeightPx).coerceIn(0f, 1f)
+                                scope.launch { closeProgress.snapTo(next) }
                             },
                             onDragEnd = {
-                                if (dragOffsetY > 150f) {
-                                    dragOffsetY = 0f
-                                    keyboardController?.hide()
-                                    onClose()
+                                if (closeProgress.value * containerHeightPx > dismissThresholdPx) {
+                                    triggerClose()
                                 } else {
-                                    dragOffsetY = 0f
+                                    scope.launch {
+                                        closeProgress.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 750f))
+                                    }
                                 }
                             },
-                            onDragCancel = { dragOffsetY = 0f },
+                            onDragCancel = {
+                                scope.launch {
+                                    closeProgress.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 750f))
+                                }
+                            },
                         )
                     }
                     .padding(top = 8.dp, bottom = 2.dp),
@@ -261,17 +301,14 @@ fun AppDrawer(
                 )
             }
 
-            // Windows 11 Start Menu Header Bar: "All" bolded left + "View: Category ▾" pill right
+            // Simplified Windows 11 Header: bold "All" on left + "View: Category ▾" pill on right ONLY
             DrawerHeaderBar(
                 settings = settings,
                 onSwitchMode = { onUpdateSettings(settings.copy(drawerLayoutMode = it, categoryOnboardingCompleted = true)) },
-                onUpdateColumns = { onUpdateSettings(settings.copy(categoryGridColumns = it)) },
-                onUpdateSortOrder = { onUpdateSettings(settings.copy(categorySortOrder = it)) },
-                onOpenCategoryManager = onOpenCategoryManager,
             )
 
-            // Work Profile quick-access toggle header (when a Work Profile exists)
-            if (hasWorkProfile) {
+            // Work Profile quiet-mode toggle appears EXCLUSIVELY inside the Work tab
+            if (hasWorkProfile && useProfileTabs && selectedTabIndex == 1) {
                 WorkProfileHeader(
                     isQuiet = isWorkQuiet,
                     workCount = workApps.size,
@@ -354,35 +391,41 @@ fun AppDrawer(
         }
     }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 4 }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 }),
-    ) {
+    if (shouldRender) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = animatedOffsetY
+                    val p = closeProgress.value
+                    translationY = p * containerHeightPx * 0.35f
+                    val s = lerp(1f, 0.94f, p)
+                    scaleX = s
+                    scaleY = s
+                    alpha = 1f - (p * 1.25f).coerceIn(0f, 1f)
                 }
                 .nestedScroll(dismissNestedScroll)
-                .pointerInput(visible) {
+                .pointerInput(containerHeightPx, dismissThresholdPx) {
                     detectVerticalDragGestures(
                         onVerticalDrag = { _, dy ->
-                            if (dy > 0f || dragOffsetY > 0f) {
-                                dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
+                            if (dy > 0f || closeProgress.value > 0f) {
+                                val next = (closeProgress.value + dy / containerHeightPx).coerceIn(0f, 1f)
+                                scope.launch { closeProgress.snapTo(next) }
                             }
                         },
                         onDragEnd = {
-                            if (dragOffsetY > 140f) {
-                                dragOffsetY = 0f
-                                keyboardController?.hide()
-                                onClose()
+                            if (closeProgress.value * containerHeightPx > dismissThresholdPx) {
+                                triggerClose()
                             } else {
-                                dragOffsetY = 0f
+                                scope.launch {
+                                    closeProgress.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 750f))
+                                }
                             }
                         },
-                        onDragCancel = { dragOffsetY = 0f },
+                        onDragCancel = {
+                            scope.launch {
+                                closeProgress.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 750f))
+                            }
+                        },
                     )
                 }
                 .background(ApexColors.SurfaceDrawer)
@@ -424,9 +467,6 @@ private fun matchesQuery(app: AppInfo, query: String): Boolean {
 private fun DrawerHeaderBar(
     settings: LauncherSettings,
     onSwitchMode: (DrawerLayoutMode) -> Unit,
-    onUpdateColumns: (Int) -> Unit,
-    onUpdateSortOrder: (CategorySortOrder) -> Unit,
-    onOpenCategoryManager: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -443,97 +483,45 @@ private fun DrawerHeaderBar(
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xD8242429))
-                        .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(50))
-                        .clickable { menuExpanded = true }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "View: ${settings.drawerLayoutMode.label}",
-                        color = ApexColors.TextPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ArrowDropDown,
-                        contentDescription = "Change view",
-                        tint = ApexColors.TextPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    DrawerLayoutMode.entries.forEach { mode ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = if (mode == settings.drawerLayoutMode) "✓ ${mode.label}" else mode.label,
-                                    fontWeight = if (mode == settings.drawerLayoutMode) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onSwitchMode(mode)
-                            },
-                        )
-                    }
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(if (settings.categoryGridColumns == 2) "✓ 2 Columns" else "2 Columns") },
-                        onClick = {
-                            menuExpanded = false
-                            onUpdateColumns(2)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (settings.categoryGridColumns == 3) "✓ 3 Columns" else "3 Columns") },
-                        onClick = {
-                            menuExpanded = false
-                            onUpdateColumns(3)
-                        },
-                    )
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(if (settings.categorySortOrder == CategorySortOrder.ALPHABETICAL) "✓ Sort: A–Z" else "Sort: A–Z") },
-                        onClick = {
-                            menuExpanded = false
-                            onUpdateSortOrder(CategorySortOrder.ALPHABETICAL)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (settings.categorySortOrder == CategorySortOrder.CUSTOM) "✓ Sort: Custom" else "Sort: Custom") },
-                        onClick = {
-                            menuExpanded = false
-                            onUpdateSortOrder(CategorySortOrder.CUSTOM)
-                        },
-                    )
-                }
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xD8242429))
+                    .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(50))
+                    .clickable { menuExpanded = true }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "View: ${settings.drawerLayoutMode.label}",
+                    color = ApexColors.TextPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDropDown,
+                    contentDescription = "Change view",
+                    tint = ApexColors.TextPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
-            if (settings.drawerLayoutMode == DrawerLayoutMode.CATEGORY) {
-                IconButton(
-                    onClick = onOpenCategoryManager,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xD8242429))
-                        .border(1.dp, Color(0x28FFFFFF), CircleShape),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Customize categories",
-                        tint = ApexColors.Accent,
-                        modifier = Modifier.size(18.dp),
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DrawerLayoutMode.entries.forEach { mode ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (mode == settings.drawerLayoutMode) "✓ ${mode.label}" else mode.label,
+                                fontWeight = if (mode == settings.drawerLayoutMode) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onSwitchMode(mode)
+                        },
                     )
                 }
             }

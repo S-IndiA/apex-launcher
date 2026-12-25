@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.apex.launcher.model.CategorySortOrder
@@ -14,6 +15,7 @@ import com.apex.launcher.model.DOCK_SLOTS
 import com.apex.launcher.model.DockEntry
 import com.apex.launcher.model.DrawerFolder
 import com.apex.launcher.model.DrawerLayoutMode
+import com.apex.launcher.model.FolderSortOrder
 import com.apex.launcher.model.GridBounds
 import com.apex.launcher.model.LauncherSettings
 import com.apex.launcher.model.TabAlignment
@@ -53,12 +55,15 @@ class LauncherRepository(private val context: Context) {
         val DOCK_INITIALIZED = booleanPreferencesKey("dock_initialized")
         val SELECTED_ICON_PACK = stringPreferencesKey("selected_icon_pack")
         val CIRCULAR_ICON_MASK = booleanPreferencesKey("circular_icon_mask")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
 
         val WORKSPACE_ITEMS_JSON = stringPreferencesKey("workspace_items_json")
         val DOCK_ITEMS_JSON = stringPreferencesKey("dock_items_json")
         val DRAWER_FOLDERS_JSON = stringPreferencesKey("drawer_folders_json")
         val CATEGORY_OVERRIDES_JSON = stringPreferencesKey("category_overrides_json")
         val PER_APP_ICON_OVERRIDES_JSON = stringPreferencesKey("per_app_icon_overrides_json")
+        val FOLDER_SORT_ORDERS_JSON = stringPreferencesKey("folder_sort_orders_json")
     }
 
     data class PersistedState(
@@ -68,6 +73,7 @@ class LauncherRepository(private val context: Context) {
         val drawerFolders: List<DrawerFolder>,
         val categoryOverrides: Map<String, String>,
         val perAppIconOverrides: Map<String, String>,
+        val folderSortOrders: Map<String, FolderSortOrder>,
         val dockInitialized: Boolean,
     )
 
@@ -108,6 +114,8 @@ class LauncherRepository(private val context: Context) {
             swipeDownNotificationsEnabled = prefs[Keys.SWIPE_DOWN_NOTIF] ?: true,
             selectedIconPack = prefs[Keys.SELECTED_ICON_PACK] ?: "",
             circularIconMask = prefs[Keys.CIRCULAR_ICON_MASK] ?: true,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
         )
 
         val workspaceItems = decodeWorkspaceItems(prefs[Keys.WORKSPACE_ITEMS_JSON])
@@ -115,6 +123,9 @@ class LauncherRepository(private val context: Context) {
         val drawerFolders = decodeDrawerFolders(prefs[Keys.DRAWER_FOLDERS_JSON])
         val categoryOverrides = decodeStringMap(prefs[Keys.CATEGORY_OVERRIDES_JSON])
         val perAppIconOverrides = decodeStringMap(prefs[Keys.PER_APP_ICON_OVERRIDES_JSON])
+        val folderSortOrders = decodeStringMap(prefs[Keys.FOLDER_SORT_ORDERS_JSON]).mapNotNull { (k, v) ->
+            runCatching { k to FolderSortOrder.valueOf(v) }.getOrNull()
+        }.toMap()
         val dockInitialized = prefs[Keys.DOCK_INITIALIZED] ?: false
 
         PersistedState(
@@ -124,6 +135,7 @@ class LauncherRepository(private val context: Context) {
             drawerFolders = drawerFolders,
             categoryOverrides = categoryOverrides,
             perAppIconOverrides = perAppIconOverrides,
+            folderSortOrders = folderSortOrders,
             dockInitialized = dockInitialized,
         )
     }
@@ -153,6 +165,8 @@ class LauncherRepository(private val context: Context) {
             prefs[Keys.SWIPE_DOWN_NOTIF] = settings.swipeDownNotificationsEnabled
             prefs[Keys.SELECTED_ICON_PACK] = settings.selectedIconPack
             prefs[Keys.CIRCULAR_ICON_MASK] = settings.circularIconMask
+            prefs[Keys.AUTO_CHECK_UPDATES] = settings.autoCheckUpdates
+            prefs[Keys.LAST_UPDATE_CHECK_MS] = settings.lastUpdateCheckMs
         }
     }
 
@@ -185,6 +199,12 @@ class LauncherRepository(private val context: Context) {
     suspend fun savePerAppIconOverrides(overrides: Map<String, String>) = withContext(Dispatchers.IO) {
         context.apexDataStore.edit { prefs ->
             prefs[Keys.PER_APP_ICON_OVERRIDES_JSON] = encodeStringMap(overrides)
+        }
+    }
+
+    suspend fun saveFolderSortOrders(orders: Map<String, FolderSortOrder>) = withContext(Dispatchers.IO) {
+        context.apexDataStore.edit { prefs ->
+            prefs[Keys.FOLDER_SORT_ORDERS_JSON] = encodeStringMap(orders.mapValues { it.value.name })
         }
     }
 

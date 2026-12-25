@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
@@ -33,6 +34,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apex.launcher.BuildConfig
+import com.apex.launcher.data.UpdateInfo
 import com.apex.launcher.model.CategorySortOrder
 import com.apex.launcher.model.ClockStyle
 import com.apex.launcher.model.DrawerLayoutMode
@@ -75,6 +78,12 @@ fun SettingsScreen(
     onRequestDeviceAdmin: () -> Unit,
     onRequestDefaultLauncher: () -> Unit,
     onResetClockBounds: () -> Unit,
+    updateStatusText: String = "",
+    availableUpdate: UpdateInfo? = null,
+    isCheckingUpdate: Boolean = false,
+    downloadProgress: Float? = null,
+    onCheckForUpdates: () -> Unit = {},
+    onInstallUpdate: (UpdateInfo) -> Unit = {},
     onBack: () -> Unit,
 ) {
     Column(
@@ -270,6 +279,57 @@ fun SettingsScreen(
                     checked = settings.use24HourClock,
                     onCheckedChange = { onUpdateSettings(settings.copy(use24HourClock = it)) },
                 )
+            }
+
+            // Updates
+            SettingsSection("Updates") {
+                Text(
+                    text = "Current version: ${BuildConfig.VERSION_NAME}",
+                    color = ApexColors.TextSecondary,
+                    fontSize = 12.5.sp,
+                )
+                if (updateStatusText.isNotBlank()) {
+                    Text(
+                        text = updateStatusText,
+                        color = if (availableUpdate?.isNewer == true) ApexColors.Accent else ApexColors.TextSecondary,
+                        fontSize = 12.5.sp,
+                    )
+                }
+                if (downloadProgress != null) {
+                    LinearProgressIndicator(
+                        progress = { downloadProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = ApexColors.Accent,
+                    )
+                }
+                ToggleRow(
+                    title = "Auto-Check on Launch",
+                    subtitle = "Checks GitHub Releases at most once every 12 hours",
+                    checked = settings.autoCheckUpdates,
+                    onCheckedChange = { onUpdateSettings(settings.copy(autoCheckUpdates = it)) },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = !isCheckingUpdate && downloadProgress == null,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                        Text(if (isCheckingUpdate) "Checking…" else "Check for Updates")
+                    }
+                    if (availableUpdate != null && availableUpdate.isNewer && downloadProgress == null) {
+                        Button(
+                            onClick = { onInstallUpdate(availableUpdate) },
+                            colors = ButtonDefaults.buttonColors(containerColor = ApexColors.Accent),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Install v${availableUpdate.versionName}", color = Color(0xFF06202F), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
 
             // About / Set as Default Launcher

@@ -96,6 +96,12 @@ enum class CategorySortOrder(val label: String) {
     CUSTOM("Custom"),
 }
 
+enum class FolderSortOrder(val label: String) {
+    ALPHABETICAL("A–Z"),
+    REVERSE_ALPHA("Z–A"),
+    CUSTOM("Custom"),
+}
+
 enum class TabAlignment(val label: String) {
     BOTTOM("Bottom"),
     TOP("Top"),
@@ -138,6 +144,8 @@ data class LauncherSettings(
     val swipeDownNotificationsEnabled: Boolean = true,
     val selectedIconPack: String = "", // "" = System Default (Stock)
     val circularIconMask: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val lastUpdateCheckMs: Long = 0L,
 )
 
 @Immutable
