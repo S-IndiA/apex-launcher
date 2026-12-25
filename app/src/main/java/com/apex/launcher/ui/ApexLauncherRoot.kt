@@ -387,11 +387,11 @@ fun ApexLauncherRoot(
         ClockContrastMode.DARK -> true
     }
 
-    val effectiveLabelColor = when (settings.labelColorMode) {
+    val folderLabelColor = when (settings.folderAppearance.labelColorMode) {
         com.apex.launcher.model.LabelColorMode.AUTO -> androidx.compose.ui.graphics.Color(0xFFF8FAFC)
         com.apex.launcher.model.LabelColorMode.LIGHT -> androidx.compose.ui.graphics.Color(0xFFF8FAFC)
         com.apex.launcher.model.LabelColorMode.DARK -> androidx.compose.ui.graphics.Color(0xFF1A1C1E)
-        com.apex.launcher.model.LabelColorMode.CUSTOM -> androidx.compose.ui.graphics.Color(settings.customLabelColorArgb.toULong())
+        com.apex.launcher.model.LabelColorMode.CUSTOM -> androidx.compose.ui.graphics.Color(settings.folderAppearance.customLabelColorArgb.toULong())
     }
 
     val anyFolderOpen = openHomeFolder != null || openDrawerFolder != null
@@ -540,10 +540,11 @@ fun ApexLauncherRoot(
             apps = openHomeFolder?.appKeys?.mapNotNull { allAppsByKey[it] }.orEmpty(),
             allApps = allApps,
             folderColumns = settings.folderColumns,
-            iconScalePercent = settings.iconScalePercent,
-            twoLineLabels = settings.twoLineLabels,
-            labelSizeSp = settings.labelSizeSp,
-            labelColor = effectiveLabelColor,
+            iconScalePercent = settings.folderAppearance.iconScalePercent,
+            showLabels = settings.folderAppearance.showLabels,
+            twoLineLabels = settings.folderAppearance.twoLineLabels,
+            labelSizeSp = settings.folderAppearance.labelSizeSp,
+            labelColor = folderLabelColor,
             sortOrder = openHomeFolder?.let { folderSortOrders[it.id] } ?: FolderSortOrder.ALPHABETICAL,
             getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it, settings.selectedIconPack, perAppIconOverrides) },
             onTitleChanged = { newTitle ->
@@ -591,10 +592,11 @@ fun ApexLauncherRoot(
             apps = openDrawerFolder?.appKeys?.mapNotNull { allAppsByKey[it] }.orEmpty(),
             allApps = allApps,
             folderColumns = settings.folderColumns,
-            iconScalePercent = settings.iconScalePercent,
-            twoLineLabels = settings.twoLineLabels,
-            labelSizeSp = settings.labelSizeSp,
-            labelColor = effectiveLabelColor,
+            iconScalePercent = settings.folderAppearance.iconScalePercent,
+            showLabels = settings.folderAppearance.showLabels,
+            twoLineLabels = settings.folderAppearance.twoLineLabels,
+            labelSizeSp = settings.folderAppearance.labelSizeSp,
+            labelColor = folderLabelColor,
             sortOrder = openDrawerFolder?.let { folderSortOrders[it.id] } ?: FolderSortOrder.ALPHABETICAL,
             isWorkFolder = openDrawerFolder?.id == "__work_profile_folder__",
             isWorkQuiet = isWorkQuiet,

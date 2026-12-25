@@ -107,6 +107,7 @@ fun FolderOverlay(
     allApps: List<AppInfo> = apps,
     folderColumns: Int = 4,
     iconScalePercent: Int = 115,
+    showLabels: Boolean = true,
     twoLineLabels: Boolean = false,
     labelSizeSp: Int = 12,
     labelColor: Color = ApexColors.TextPrimary,
@@ -403,6 +404,7 @@ fun FolderOverlay(
                                     LabeledAppIcon(
                                         app = app,
                                         iconBitmap = getIcon(app),
+                                        showLabel = showLabels,
                                         twoLineLabels = twoLineLabels,
                                         labelSizeSp = labelSizeSp,
                                         labelColor = labelColor,

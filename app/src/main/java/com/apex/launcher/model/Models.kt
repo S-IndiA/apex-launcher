@@ -137,6 +137,16 @@ enum class LabelColorMode(val label: String) {
 }
 
 @Immutable
+data class SurfaceAppearanceConfig(
+    val iconScalePercent: Int = 115, // 75..135 in 5% steps
+    val showLabels: Boolean = true,
+    val twoLineLabels: Boolean = false,
+    val labelSizeSp: Int = 12, // 10..16 in 1sp steps
+    val labelColorMode: LabelColorMode = LabelColorMode.AUTO,
+    val customLabelColorArgb: Long = 0xFFF8FAFC,
+)
+
+@Immutable
 data class LauncherSettings(
     val drawerLayoutMode: DrawerLayoutMode = DrawerLayoutMode.CATEGORY,
     val categoryGridColumns: Int = 2,
@@ -168,6 +178,10 @@ data class LauncherSettings(
     val drawerRows: Int = GRID_ROWS, // 5..10
     val folderColumns: Int = 4, // 3..6
     val dockColumns: Int = DOCK_SLOTS, // 3..6
+    val homeAppearance: SurfaceAppearanceConfig = SurfaceAppearanceConfig(showLabels = true),
+    val dockAppearance: SurfaceAppearanceConfig = SurfaceAppearanceConfig(showLabels = false),
+    val folderAppearance: SurfaceAppearanceConfig = SurfaceAppearanceConfig(showLabels = true),
+    val drawerAppearance: SurfaceAppearanceConfig = SurfaceAppearanceConfig(showLabels = true),
     val autoCheckUpdates: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
 )

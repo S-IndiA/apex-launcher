@@ -134,17 +134,25 @@ fun HomeScreen(
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
 
-    val labelColor = when (settings.labelColorMode) {
+    val homeCfg = settings.homeAppearance
+    val dockCfg = settings.dockAppearance
+    val homeLabelColor = when (homeCfg.labelColorMode) {
         com.apex.launcher.model.LabelColorMode.AUTO -> if (isLightWallpaper) Color(0xFF1A1C1E) else ApexColors.TextPrimary
         com.apex.launcher.model.LabelColorMode.LIGHT -> ApexColors.TextPrimary
         com.apex.launcher.model.LabelColorMode.DARK -> Color(0xFF1A1C1E)
-        com.apex.launcher.model.LabelColorMode.CUSTOM -> Color(settings.customLabelColorArgb.toULong())
+        com.apex.launcher.model.LabelColorMode.CUSTOM -> Color(homeCfg.customLabelColorArgb.toULong())
+    }
+    val dockLabelColor = when (dockCfg.labelColorMode) {
+        com.apex.launcher.model.LabelColorMode.AUTO -> if (isLightWallpaper) Color(0xFF1A1C1E) else ApexColors.TextPrimary
+        com.apex.launcher.model.LabelColorMode.LIGHT -> ApexColors.TextPrimary
+        com.apex.launcher.model.LabelColorMode.DARK -> Color(0xFF1A1C1E)
+        com.apex.launcher.model.LabelColorMode.CUSTOM -> Color(dockCfg.customLabelColorArgb.toULong())
     }
     val homeCols = settings.homeColumns.coerceIn(4, 6)
     val homeRows = settings.homeRows.coerceIn(6, 10)
     val dockCols = settings.dockColumns.coerceIn(3, 6)
-    val scaledHomeIconDp = (52f * (settings.iconScalePercent / 100f)).coerceIn(34f, 74f).dp
-    val scaledDockIconDp = (54f * (settings.iconScalePercent / 100f)).coerceIn(36f, 72f).dp
+    val scaledHomeIconDp = (52f * (homeCfg.iconScalePercent / 100f)).coerceIn(34f, 74f).dp
+    val scaledDockIconDp = (54f * (dockCfg.iconScalePercent / 100f)).coerceIn(36f, 72f).dp
     val homeScale by animateFloatAsState(
         targetValue = if (isEditMode) 0.96f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.82f),
@@ -405,10 +413,10 @@ fun HomeScreen(
                                         LabeledAppIcon(
                                             app = app,
                                             iconBitmap = getIcon(app),
-                                            showLabel = settings.showAppLabelsOnHome,
-                                            twoLineLabels = settings.twoLineLabels,
-                                            labelSizeSp = settings.labelSizeSp,
-                                            labelColor = labelColor,
+                                            showLabel = homeCfg.showLabels,
+                                            twoLineLabels = homeCfg.twoLineLabels,
+                                            labelSizeSp = homeCfg.labelSizeSp,
+                                            labelColor = homeLabelColor,
                                             iconSize = scaledHomeIconDp,
                                         )
                                     }
@@ -419,10 +427,10 @@ fun HomeScreen(
                                         title = item.title,
                                         apps = folderApps,
                                         getIcon = getIcon,
-                                        showLabel = settings.showAppLabelsOnHome,
-                                        twoLineLabels = settings.twoLineLabels,
-                                        labelSizeSp = settings.labelSizeSp,
-                                        labelColor = labelColor,
+                                        showLabel = homeCfg.showLabels,
+                                        twoLineLabels = homeCfg.twoLineLabels,
+                                        labelSizeSp = homeCfg.labelSizeSp,
+                                        labelColor = homeLabelColor,
                                         iconSize = scaledHomeIconDp,
                                     )
                                 }
@@ -554,19 +562,28 @@ fun HomeScreen(
                                     is WorkspaceItem.AppItem -> {
                                         val app = allAppsByKey[item.componentKey]
                                         if (app != null) {
-                                            CircularAppBadge(
+                                            LabeledAppIcon(
                                                 app = app,
                                                 iconBitmap = getIcon(app),
-                                                size = scaledDockIconDp,
+                                                showLabel = dockCfg.showLabels,
+                                                twoLineLabels = dockCfg.twoLineLabels,
+                                                labelSizeSp = dockCfg.labelSizeSp,
+                                                labelColor = dockLabelColor,
+                                                iconSize = scaledDockIconDp,
                                             )
                                         }
                                     }
                                     is WorkspaceItem.FolderItem -> {
                                         val folderApps = item.appKeys.mapNotNull { allAppsByKey[it] }
-                                        CircularFolderBadge(
+                                        LabeledFolderIcon(
+                                            title = item.title,
                                             apps = folderApps,
                                             getIcon = getIcon,
-                                            size = scaledDockIconDp,
+                                            showLabel = dockCfg.showLabels,
+                                            twoLineLabels = dockCfg.twoLineLabels,
+                                            labelSizeSp = dockCfg.labelSizeSp,
+                                            labelColor = dockLabelColor,
+                                            iconSize = scaledDockIconDp,
                                         )
                                     }
                                     null -> Unit

@@ -380,9 +380,11 @@ fun AppDrawer(
                     folders = effectiveFolders,
                     allAppsByKey = allAppsByKey,
                     drawerColumns = settings.drawerColumns,
-                    iconScalePercent = settings.iconScalePercent,
-                    twoLineLabels = settings.twoLineLabels,
-                    labelSizeSp = settings.labelSizeSp,
+                    iconScalePercent = settings.drawerAppearance.iconScalePercent,
+                    showLabels = settings.drawerAppearance.showLabels,
+                    twoLineLabels = settings.drawerAppearance.twoLineLabels,
+                    labelSizeSp = settings.drawerAppearance.labelSizeSp,
+                    labelColor = resolveLabelColor(settings.drawerAppearance),
                     gridState = verticalGridState,
                     userScrollEnabled = isDrawerFullySettled,
                     getIcon = getIcon,
@@ -397,9 +399,11 @@ fun AppDrawer(
                     folders = effectiveFolders,
                     drawerColumns = settings.drawerColumns,
                     drawerRows = settings.drawerRows,
-                    iconScalePercent = settings.iconScalePercent,
-                    twoLineLabels = settings.twoLineLabels,
-                    labelSizeSp = settings.labelSizeSp,
+                    iconScalePercent = settings.drawerAppearance.iconScalePercent,
+                    showLabels = settings.drawerAppearance.showLabels,
+                    twoLineLabels = settings.drawerAppearance.twoLineLabels,
+                    labelSizeSp = settings.drawerAppearance.labelSizeSp,
+                    labelColor = resolveLabelColor(settings.drawerAppearance),
                     workAppsSeparate = hasWorkProfile &&
                         (settings.workProfileLayout == WorkProfileLayout.START || settings.workProfileLayout == WorkProfileLayout.END),
                     workAtStart = settings.workProfileLayout == WorkProfileLayout.START,
@@ -584,9 +588,11 @@ private fun Windows11CategoryDrawerContent(
                 folder = folder,
                 apps = folderApps,
                 compact = settings.categoryGridColumns == 3,
-                iconScalePercent = settings.iconScalePercent,
-                twoLineLabels = settings.twoLineLabels,
-                labelSizeSp = settings.labelSizeSp,
+                iconScalePercent = settings.drawerAppearance.iconScalePercent,
+                showLabels = settings.drawerAppearance.showLabels,
+                twoLineLabels = settings.drawerAppearance.twoLineLabels,
+                labelSizeSp = settings.drawerAppearance.labelSizeSp,
+                labelColor = resolveLabelColor(settings.drawerAppearance),
                 getIcon = getIcon,
                 onAppClick = onAppClick,
                 onExpandFolder = { onFolderClick(folder) },
@@ -604,8 +610,10 @@ private fun Windows11CategoryCard(
     apps: List<AppInfo>,
     compact: Boolean,
     iconScalePercent: Int,
+    showLabels: Boolean,
     twoLineLabels: Boolean,
     labelSizeSp: Int,
+    labelColor: Color,
     getIcon: (AppInfo) -> ImageBitmap?,
     onAppClick: (AppInfo) -> Unit,
     onExpandFolder: () -> Unit,
@@ -759,20 +767,22 @@ private fun Windows11CategoryCard(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = folder.title,
-            color = ApexColors.TextPrimary,
-            fontSize = labelSizeSp.sp,
-            lineHeight = (labelSizeSp + 2).sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = if (twoLineLabels) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-        )
+        if (showLabels) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = folder.title,
+                color = labelColor,
+                fontSize = labelSizeSp.sp,
+                lineHeight = (labelSizeSp + 2).sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = if (twoLineLabels) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+            )
+        }
     }
 }
 
@@ -1162,8 +1172,10 @@ private fun VerticalDrawerContent(
     allAppsByKey: Map<String, AppInfo>,
     drawerColumns: Int,
     iconScalePercent: Int,
+    showLabels: Boolean,
     twoLineLabels: Boolean,
     labelSizeSp: Int,
+    labelColor: Color,
     gridState: LazyGridState,
     userScrollEnabled: Boolean,
     getIcon: (AppInfo) -> ImageBitmap?,
@@ -1188,8 +1200,10 @@ private fun VerticalDrawerContent(
                 folder = folder,
                 allAppsByKey = allAppsByKey,
                 iconSize = iconSizeDp,
+                showLabels = showLabels,
                 twoLineLabels = twoLineLabels,
                 labelSizeSp = labelSizeSp,
+                labelColor = labelColor,
                 getIcon = getIcon,
                 onFolderClick = onFolderClick,
                 onStartDragOut = onStartDragOut,
@@ -1202,8 +1216,10 @@ private fun VerticalDrawerContent(
                 app = app,
                 iconBitmap = getIcon(app),
                 iconSize = iconSizeDp,
+                showLabels = showLabels,
                 twoLineLabels = twoLineLabels,
                 labelSizeSp = labelSizeSp,
+                labelColor = labelColor,
                 onAppClick = onAppClick,
                 onStartDragOut = onStartDragOut,
                 onUpdateDrag = onUpdateDrag,
@@ -1221,8 +1237,10 @@ private fun PagedDrawerContent(
     drawerColumns: Int,
     drawerRows: Int,
     iconScalePercent: Int,
+    showLabels: Boolean,
     twoLineLabels: Boolean,
     labelSizeSp: Int,
+    labelColor: Color,
     workAppsSeparate: Boolean,
     workAtStart: Boolean,
     allAppsByKey: Map<String, AppInfo>,
@@ -1283,8 +1301,10 @@ private fun PagedDrawerContent(
                         folder = folder,
                         allAppsByKey = allAppsByKey,
                         iconSize = iconSizeDp,
+                        showLabels = showLabels,
                         twoLineLabels = twoLineLabels,
                         labelSizeSp = labelSizeSp,
+                        labelColor = labelColor,
                         getIcon = getIcon,
                         onFolderClick = onFolderClick,
                         onStartDragOut = onStartDragOut,
@@ -1297,8 +1317,10 @@ private fun PagedDrawerContent(
                         app = app,
                         iconBitmap = getIcon(app),
                         iconSize = iconSizeDp,
+                        showLabels = showLabels,
                         twoLineLabels = twoLineLabels,
                         labelSizeSp = labelSizeSp,
+                        labelColor = labelColor,
                         onAppClick = onAppClick,
                         onStartDragOut = onStartDragOut,
                         onUpdateDrag = onUpdateDrag,
@@ -1331,13 +1353,22 @@ private fun PagedDrawerContent(
     }
 }
 
+private fun resolveLabelColor(cfg: com.apex.launcher.model.SurfaceAppearanceConfig): Color = when (cfg.labelColorMode) {
+    com.apex.launcher.model.LabelColorMode.AUTO -> ApexColors.TextPrimary
+    com.apex.launcher.model.LabelColorMode.LIGHT -> ApexColors.TextPrimary
+    com.apex.launcher.model.LabelColorMode.DARK -> Color(0xFF1A1C1E)
+    com.apex.launcher.model.LabelColorMode.CUSTOM -> Color(cfg.customLabelColorArgb.toULong())
+}
+
 @Composable
 private fun DraggableDrawerAppItem(
     app: AppInfo,
     iconBitmap: ImageBitmap?,
     iconSize: androidx.compose.ui.unit.Dp = 54.dp,
+    showLabels: Boolean = true,
     twoLineLabels: Boolean = false,
     labelSizeSp: Int = 12,
+    labelColor: Color = ApexColors.TextPrimary,
     onAppClick: (AppInfo) -> Unit,
     onStartDragOut: (DragPayload) -> Unit,
     onUpdateDrag: (Float, Float) -> Unit,
@@ -1378,8 +1409,10 @@ private fun DraggableDrawerAppItem(
         LabeledAppIcon(
             app = app,
             iconBitmap = iconBitmap,
+            showLabel = showLabels,
             twoLineLabels = twoLineLabels,
             labelSizeSp = labelSizeSp,
+            labelColor = labelColor,
             iconSize = iconSize,
         )
     }
@@ -1390,8 +1423,10 @@ private fun DraggableDrawerFolderItem(
     folder: DrawerFolder,
     allAppsByKey: Map<String, AppInfo>,
     iconSize: androidx.compose.ui.unit.Dp = 54.dp,
+    showLabels: Boolean = true,
     twoLineLabels: Boolean = false,
     labelSizeSp: Int = 12,
+    labelColor: Color = ApexColors.TextPrimary,
     getIcon: (AppInfo) -> ImageBitmap?,
     onFolderClick: (DrawerFolder) -> Unit,
     onStartDragOut: (DragPayload) -> Unit,
@@ -1437,8 +1472,10 @@ private fun DraggableDrawerFolderItem(
             title = folder.title,
             apps = folderApps,
             getIcon = getIcon,
+            showLabel = showLabels,
             twoLineLabels = twoLineLabels,
             labelSizeSp = labelSizeSp,
+            labelColor = labelColor,
             iconSize = iconSize,
         )
     }

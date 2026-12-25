@@ -20,6 +20,7 @@ import com.apex.launcher.model.FolderSortOrder
 import com.apex.launcher.model.GridBounds
 import com.apex.launcher.model.LabelColorMode
 import com.apex.launcher.model.LauncherSettings
+import com.apex.launcher.model.SurfaceAppearanceConfig
 import com.apex.launcher.model.TabAlignment
 import com.apex.launcher.model.WorkProfileLayout
 import com.apex.launcher.model.WorkspaceItem
@@ -68,6 +69,10 @@ class LauncherRepository(private val context: Context) {
         val DRAWER_ROWS = intPreferencesKey("drawer_rows")
         val FOLDER_COLUMNS = intPreferencesKey("folder_columns")
         val DOCK_COLUMNS = intPreferencesKey("dock_columns")
+        val HOME_APPEARANCE_JSON = stringPreferencesKey("home_appearance_json")
+        val DOCK_APPEARANCE_JSON = stringPreferencesKey("dock_appearance_json")
+        val FOLDER_APPEARANCE_JSON = stringPreferencesKey("folder_appearance_json")
+        val DRAWER_APPEARANCE_JSON = stringPreferencesKey("drawer_appearance_json")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
 
@@ -142,6 +147,10 @@ class LauncherRepository(private val context: Context) {
             drawerRows = (prefs[Keys.DRAWER_ROWS] ?: 8).coerceIn(5, 10),
             folderColumns = (prefs[Keys.FOLDER_COLUMNS] ?: 4).coerceIn(3, 6),
             dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 6),
+            homeAppearance = decodeSurface(prefs[Keys.HOME_APPEARANCE_JSON], SurfaceAppearanceConfig(showLabels = true)),
+            dockAppearance = decodeSurface(prefs[Keys.DOCK_APPEARANCE_JSON], SurfaceAppearanceConfig(showLabels = false)),
+            folderAppearance = decodeSurface(prefs[Keys.FOLDER_APPEARANCE_JSON], SurfaceAppearanceConfig(showLabels = true)),
+            drawerAppearance = decodeSurface(prefs[Keys.DRAWER_APPEARANCE_JSON], SurfaceAppearanceConfig(showLabels = true)),
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
         )
@@ -204,6 +213,10 @@ class LauncherRepository(private val context: Context) {
             prefs[Keys.DRAWER_ROWS] = settings.drawerRows.coerceIn(5, 10)
             prefs[Keys.FOLDER_COLUMNS] = settings.folderColumns.coerceIn(3, 6)
             prefs[Keys.DOCK_COLUMNS] = settings.dockColumns.coerceIn(3, 6)
+            prefs[Keys.HOME_APPEARANCE_JSON] = encodeSurface(settings.homeAppearance)
+            prefs[Keys.DOCK_APPEARANCE_JSON] = encodeSurface(settings.dockAppearance)
+            prefs[Keys.FOLDER_APPEARANCE_JSON] = encodeSurface(settings.folderAppearance)
+            prefs[Keys.DRAWER_APPEARANCE_JSON] = encodeSurface(settings.drawerAppearance)
             prefs[Keys.AUTO_CHECK_UPDATES] = settings.autoCheckUpdates
             prefs[Keys.LAST_UPDATE_CHECK_MS] = settings.lastUpdateCheckMs
         }
@@ -244,6 +257,32 @@ class LauncherRepository(private val context: Context) {
     suspend fun saveFolderSortOrders(orders: Map<String, FolderSortOrder>) = withContext(Dispatchers.IO) {
         context.apexDataStore.edit { prefs ->
             prefs[Keys.FOLDER_SORT_ORDERS_JSON] = encodeStringMap(orders.mapValues { it.value.name })
+        }
+    }
+
+    private fun encodeSurface(cfg: SurfaceAppearanceConfig): String = JSONObject().apply {
+        put("scale", cfg.iconScalePercent.coerceIn(75, 135))
+        put("show", cfg.showLabels)
+        put("two", cfg.twoLineLabels)
+        put("size", cfg.labelSizeSp.coerceIn(10, 16))
+        put("mode", cfg.labelColorMode.name)
+        put("color", cfg.customLabelColorArgb)
+    }.toString()
+
+    private fun decodeSurface(json: String?, fallback: SurfaceAppearanceConfig): SurfaceAppearanceConfig {
+        if (json.isNullOrBlank()) return fallback
+        return try {
+            val obj = JSONObject(json)
+            SurfaceAppearanceConfig(
+                iconScalePercent = obj.optInt("scale", fallback.iconScalePercent).coerceIn(75, 135),
+                showLabels = obj.optBoolean("show", fallback.showLabels),
+                twoLineLabels = obj.optBoolean("two", fallback.twoLineLabels),
+                labelSizeSp = obj.optInt("size", fallback.labelSizeSp).coerceIn(10, 16),
+                labelColorMode = runCatching { LabelColorMode.valueOf(obj.optString("mode")) }.getOrNull() ?: fallback.labelColorMode,
+                customLabelColorArgb = obj.optLong("color", fallback.customLabelColorArgb),
+            )
+        } catch (_: Exception) {
+            fallback
         }
     }
 
