@@ -1,0 +1,139 @@
+package com.apex.launcher.model
+
+import androidx.compose.runtime.Immutable
+
+const val GRID_COLUMNS = 5
+const val GRID_ROWS = 8
+const val DOCK_SLOTS = 5
+const val CLOCK_MIN_COLS = 2
+const val CLOCK_MIN_ROWS = 1
+const val CLOCK_MAX_COLS = 5
+const val CLOCK_MAX_ROWS = 6
+
+@Immutable
+data class AppInfo(
+    val packageName: String,
+    val activityName: String,
+    val label: String,
+    val userSerialNumber: Long,
+    val isWorkProfile: Boolean,
+    val isQuiet: Boolean = false,
+    val category: String = "Other",
+    val iconKey: String = "$packageName/$activityName#$userSerialNumber",
+    val componentKey: String = "$packageName/$activityName#$userSerialNumber",
+)
+
+@Immutable
+data class GridBounds(
+    val column: Int = 0,
+    val row: Int = 0,
+    val colSpan: Int = 5,
+    val rowSpan: Int = 4,
+) {
+    fun contains(col: Int, r: Int): Boolean {
+        return col in column until (column + colSpan) && r in row until (row + rowSpan)
+    }
+
+    fun clamped(): GridBounds {
+        val cSpan = colSpan.coerceIn(CLOCK_MIN_COLS, CLOCK_MAX_COLS)
+        val rSpan = rowSpan.coerceIn(CLOCK_MIN_ROWS, CLOCK_MAX_ROWS)
+        val c = column.coerceIn(0, GRID_COLUMNS - cSpan)
+        val r = row.coerceIn(0, GRID_ROWS - rSpan)
+        return GridBounds(c, r, cSpan, rSpan)
+    }
+}
+
+sealed interface WorkspaceItem {
+    val id: String
+    val column: Int
+    val row: Int
+
+    @Immutable
+    data class AppItem(
+        override val id: String,
+        override val column: Int,
+        override val row: Int,
+        val componentKey: String,
+    ) : WorkspaceItem
+
+    @Immutable
+    data class FolderItem(
+        override val id: String,
+        override val column: Int,
+        override val row: Int,
+        val title: String,
+        val appKeys: List<String>,
+    ) : WorkspaceItem
+}
+
+@Immutable
+data class DrawerFolder(
+    val id: String,
+    val title: String,
+    val appKeys: List<String>,
+)
+
+@Immutable
+data class DockEntry(
+    val slot: Int,
+    val item: WorkspaceItem? = null,
+)
+
+enum class DrawerLayoutMode(val label: String) {
+    CATEGORY("Category"),
+    VERTICAL("Vertical"),
+    PAGED("Paged"),
+}
+
+enum class TabAlignment(val label: String) {
+    BOTTOM("Bottom"),
+    TOP("Top"),
+    LEFT("Left"),
+    RIGHT("Right"),
+}
+
+enum class WorkProfileLayout(val label: String) {
+    TABS("Tabs"),
+    FOLDER("Folder"),
+    START("Start"),
+    END("End"),
+    UNIFIED("Unified"),
+}
+
+enum class ClockStyle(val label: String) {
+    MINIMAL("Minimal"),
+    BOLD("Bold"),
+    STACKED("Stacked"),
+}
+
+@Immutable
+data class LauncherSettings(
+    val drawerLayoutMode: DrawerLayoutMode = DrawerLayoutMode.CATEGORY,
+    val tabAlignment: TabAlignment = TabAlignment.BOTTOM,
+    val quickKeyboard: Boolean = false,
+    val workProfileLayout: WorkProfileLayout = WorkProfileLayout.TABS,
+    val clockStyle: ClockStyle = ClockStyle.STACKED,
+    val clockBounds: GridBounds = GridBounds(0, 0, 5, 4),
+    val categoryOnboardingCompleted: Boolean = false,
+    val use24HourClock: Boolean = false,
+    val showAppLabelsOnHome: Boolean = true,
+    val doubleTapToLockEnabled: Boolean = true,
+    val swipeDownNotificationsEnabled: Boolean = true,
+)
+
+@Immutable
+data class DragPayload(
+    val source: DragSource,
+    val app: AppInfo? = null,
+    val workspaceItem: WorkspaceItem? = null,
+    val drawerFolder: DrawerFolder? = null,
+    val startX: Float = 0f,
+    val startY: Float = 0f,
+)
+
+sealed interface DragSource {
+    data object AppDrawer : DragSource
+    data class HomeGrid(val itemId: String, val column: Int, val row: Int) : DragSource
+    data class Dock(val slot: Int, val itemId: String) : DragSource
+    data class FolderModal(val folderId: String, val isDrawerFolder: Boolean) : DragSource
+}

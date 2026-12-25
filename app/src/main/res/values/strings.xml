@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Apex Launcher</string>
+    <string name="accessibility_service_label">Apex Launcher Screen Lock</string>
+    <string name="accessibility_service_description">Allows double-tap on an empty Home Screen area to lock the screen.</string>
+    <string name="device_admin_label">Apex Launcher Lock Admin</string>
+    <string name="device_admin_description">Fallback screen lock permission for double-tap to sleep gesture.</string>
+    <string name="clock_widget_label">Apex Minimal Clock</string>
+</resources>

@@ -1,0 +1,22 @@
+# Gradle & Build
+.gradle/
+**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Allow versioned release APKs tracked in releases/
+!releases/*.apk
+
+# Local config & IDE
+local.properties
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.hprof
+.cxx/
+captures/
+.externalNativeBuild/
