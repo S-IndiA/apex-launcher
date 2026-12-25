@@ -53,4 +53,23 @@ class SmartCategoryEngineTest {
         val resMulti = SmartCategoryEngine.categorizeAll(multiSamsung, emptyMap())
         assertTrue(resMulti.all { it.category == "Samsung" })
     }
+
+    @Test
+    fun workProfileFolderSeparatesWorkAppsFromPersonalCategories() {
+        val personalApp = app("com.google.android.apps.maps", "Maps")
+        val workApp = AppInfo(
+            packageName = "com.slack",
+            activityName = "com.slack.Main",
+            label = "Slack",
+            userSerialNumber = 10L,
+            isWorkProfile = true,
+        )
+        val all = SmartCategoryEngine.categorizeAll(listOf(personalApp, workApp), emptyMap())
+        val personalOnly = all.filter { !it.isWorkProfile }
+        val workOnly = all.filter { it.isWorkProfile }
+        assertEquals(1, personalOnly.size)
+        assertEquals(1, workOnly.size)
+        assertEquals("Travel", personalOnly.first().category)
+        assertTrue(workOnly.none { it in personalOnly })
+    }
 }

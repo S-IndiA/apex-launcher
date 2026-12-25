@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.apex.launcher.model.CategorySortOrder
+import com.apex.launcher.model.ClockContrastMode
 import com.apex.launcher.model.ClockStyle
 import com.apex.launcher.model.DOCK_SLOTS
 import com.apex.launcher.model.DockEntry
@@ -43,6 +44,7 @@ class LauncherRepository(private val context: Context) {
         val QUICK_KEYBOARD = booleanPreferencesKey("quick_keyboard")
         val WORK_LAYOUT = stringPreferencesKey("work_layout")
         val CLOCK_STYLE = stringPreferencesKey("clock_style")
+        val CLOCK_CONTRAST = stringPreferencesKey("clock_contrast")
         val CLOCK_COL = intPreferencesKey("clock_col")
         val CLOCK_ROW = intPreferencesKey("clock_row")
         val CLOCK_COL_SPAN = intPreferencesKey("clock_col_span")
@@ -54,7 +56,6 @@ class LauncherRepository(private val context: Context) {
         val SWIPE_DOWN_NOTIF = booleanPreferencesKey("swipe_down_notif")
         val DOCK_INITIALIZED = booleanPreferencesKey("dock_initialized")
         val SELECTED_ICON_PACK = stringPreferencesKey("selected_icon_pack")
-        val CIRCULAR_ICON_MASK = booleanPreferencesKey("circular_icon_mask")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
 
@@ -101,6 +102,9 @@ class LauncherRepository(private val context: Context) {
             clockStyle = prefs[Keys.CLOCK_STYLE]?.let {
                 runCatching { ClockStyle.valueOf(it) }.getOrNull()
             } ?: ClockStyle.STACKED,
+            clockContrastMode = prefs[Keys.CLOCK_CONTRAST]?.let {
+                runCatching { ClockContrastMode.valueOf(it) }.getOrNull()
+            } ?: ClockContrastMode.AUTO,
             clockBounds = GridBounds(
                 column = prefs[Keys.CLOCK_COL] ?: 0,
                 row = prefs[Keys.CLOCK_ROW] ?: 0,
@@ -113,7 +117,6 @@ class LauncherRepository(private val context: Context) {
             doubleTapToLockEnabled = prefs[Keys.DOUBLE_TAP_LOCK] ?: true,
             swipeDownNotificationsEnabled = prefs[Keys.SWIPE_DOWN_NOTIF] ?: true,
             selectedIconPack = prefs[Keys.SELECTED_ICON_PACK] ?: "",
-            circularIconMask = prefs[Keys.CIRCULAR_ICON_MASK] ?: true,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
         )
@@ -154,6 +157,7 @@ class LauncherRepository(private val context: Context) {
             prefs[Keys.QUICK_KEYBOARD] = settings.quickKeyboard
             prefs[Keys.WORK_LAYOUT] = settings.workProfileLayout.name
             prefs[Keys.CLOCK_STYLE] = settings.clockStyle.name
+            prefs[Keys.CLOCK_CONTRAST] = settings.clockContrastMode.name
             prefs[Keys.CLOCK_COL] = bounds.column
             prefs[Keys.CLOCK_ROW] = bounds.row
             prefs[Keys.CLOCK_COL_SPAN] = bounds.colSpan
@@ -164,7 +168,6 @@ class LauncherRepository(private val context: Context) {
             prefs[Keys.DOUBLE_TAP_LOCK] = settings.doubleTapToLockEnabled
             prefs[Keys.SWIPE_DOWN_NOTIF] = settings.swipeDownNotificationsEnabled
             prefs[Keys.SELECTED_ICON_PACK] = settings.selectedIconPack
-            prefs[Keys.CIRCULAR_ICON_MASK] = settings.circularIconMask
             prefs[Keys.AUTO_CHECK_UPDATES] = settings.autoCheckUpdates
             prefs[Keys.LAST_UPDATE_CHECK_MS] = settings.lastUpdateCheckMs
         }

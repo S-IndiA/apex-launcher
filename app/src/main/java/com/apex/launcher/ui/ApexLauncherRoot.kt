@@ -32,6 +32,7 @@ import com.apex.launcher.data.LauncherRepository
 import com.apex.launcher.data.UpdateInfo
 import com.apex.launcher.data.UpdateManager
 import com.apex.launcher.model.AppInfo
+import com.apex.launcher.model.ClockContrastMode
 import com.apex.launcher.model.DOCK_SLOTS
 import com.apex.launcher.model.DockEntry
 import com.apex.launcher.model.DragPayload
@@ -46,6 +47,7 @@ import com.apex.launcher.model.IconPackInfo
 import com.apex.launcher.model.LauncherSettings
 import com.apex.launcher.model.WorkspaceItem
 import com.apex.launcher.system.SystemActions
+import com.apex.launcher.ui.components.AppIconPickerDialog
 import com.apex.launcher.ui.components.DragOverlay
 import com.apex.launcher.ui.components.FolderOverlay
 import com.apex.launcher.ui.drawer.AppDrawer
@@ -87,6 +89,7 @@ fun ApexLauncherRoot(
     var isCategoryManagerOpen by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
     var showLockPermissionDialog by remember { mutableStateOf(false) }
+    var iconPickerApp by remember { mutableStateOf<AppInfo?>(null) }
 
     // Updater state
     var updateStatusText by remember { mutableStateOf("") }
@@ -118,7 +121,6 @@ fun ApexLauncherRoot(
     fun reloadApps(
         overrides: Map<String, String> = categoryOverrides,
         iconPack: String = settings.selectedIconPack,
-        circularMask: Boolean = settings.circularIconMask,
         iconOverrides: Map<String, String> = perAppIconOverrides,
     ) {
         scope.launch {
@@ -126,7 +128,6 @@ fun ApexLauncherRoot(
             val loaded = appLoader.loadApps(
                 customCategoryOverrides = overrides,
                 selectedIconPack = iconPack,
-                circularMask = circularMask,
                 perAppIconOverrides = iconOverrides,
             )
             allApps = loaded
@@ -167,7 +168,6 @@ fun ApexLauncherRoot(
         val loadedApps = appLoader.loadApps(
             customCategoryOverrides = persisted.categoryOverrides,
             selectedIconPack = persisted.settings.selectedIconPack,
-            circularMask = persisted.settings.circularIconMask,
             perAppIconOverrides = persisted.perAppIconOverrides,
         )
         allApps = loadedApps
@@ -381,6 +381,12 @@ fun ApexLauncherRoot(
         }
     }
 
+    val effectiveIsLightWallpaper = when (settings.clockContrastMode) {
+        ClockContrastMode.AUTO -> isLightWallpaper
+        ClockContrastMode.LIGHT -> false
+        ClockContrastMode.DARK -> true
+    }
+
     val anyFolderOpen = openHomeFolder != null || openDrawerFolder != null
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -400,7 +406,7 @@ fun ApexLauncherRoot(
                 workspaceItems = workspaceItems,
                 dockEntries = dockEntries,
                 allAppsByKey = allAppsByKey,
-                isLightWallpaper = isLightWallpaper,
+                isLightWallpaper = effectiveIsLightWallpaper,
                 isEditMode = isEditMode,
                 activeDrag = activeDrag,
                 dragPointerX = dragPointerX,
@@ -444,6 +450,11 @@ fun ApexLauncherRoot(
                     dragPointerY += dy
                 },
                 onEndDrag = { handleDrop() },
+                onEditAppIcon = { iconPickerApp = it },
+                onOpenAppInfo = { SystemActions.openAppInfo(context, it.packageName) },
+                onRemoveHomeItem = { id -> saveWorkspace(workspaceItems.filterNot { it.id == id }) },
+                onRemoveDockSlot = { slot -> saveDock(dockEntries.map { if (it.slot == slot) DockEntry(it.slot, null) else it }) },
+                onUninstallApp = { SystemActions.uninstallApp(context, it.packageName) },
                 modifier = Modifier.graphicsLayer {
                     val p = drawerOpenProgress
                     val s = lerp(1f, 0.96f, p)
@@ -465,7 +476,6 @@ fun ApexLauncherRoot(
                     appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(
                         it,
                         selectedIconPack = settings.selectedIconPack,
-                        circularMask = settings.circularIconMask,
                         perAppIconOverrides = perAppIconOverrides,
                     )
                 },
@@ -523,7 +533,7 @@ fun ApexLauncherRoot(
             apps = openHomeFolder?.appKeys?.mapNotNull { allAppsByKey[it] }.orEmpty(),
             allApps = allApps,
             sortOrder = openHomeFolder?.let { folderSortOrders[it.id] } ?: FolderSortOrder.ALPHABETICAL,
-            getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it, settings.selectedIconPack, settings.circularIconMask, perAppIconOverrides) },
+            getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it, settings.selectedIconPack, perAppIconOverrides) },
             onTitleChanged = { newTitle ->
                 val f = openHomeFolder ?: return@FolderOverlay
                 saveWorkspace(workspaceItems.map { if (it.id == f.id && it is WorkspaceItem.FolderItem) it.copy(title = newTitle) else it })
@@ -576,7 +586,7 @@ fun ApexLauncherRoot(
                 isWorkQuiet = quiet
                 reloadApps()
             },
-            getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it, settings.selectedIconPack, settings.circularIconMask, perAppIconOverrides) },
+            getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it, settings.selectedIconPack, perAppIconOverrides) },
             onTitleChanged = { newTitle ->
                 val f = openDrawerFolder ?: return@FolderOverlay
                 if (f.id == "__work_profile_folder__") return@FolderOverlay
@@ -697,12 +707,6 @@ fun ApexLauncherRoot(
                     updateSettings(next)
                     reloadApps(iconPack = packPkg)
                 },
-                onCircularMaskChanged = { circular ->
-                    appLoader.invalidateIconCache()
-                    val next = settings.copy(circularIconMask = circular)
-                    updateSettings(next)
-                    reloadApps(circularMask = circular)
-                },
                 onOpenCategoryManager = { isCategoryManagerOpen = true },
                 onOpenWallpaperPicker = { SystemActions.openWallpaperPicker(context) },
                 onOpenLockAccessibility = { SystemActions.openAccessibilitySettings(context) },
@@ -753,6 +757,33 @@ fun ApexLauncherRoot(
             allAppsByKey = allAppsByKey,
             getIcon = { appLoader.getCachedIcon(it.iconKey) ?: appLoader.loadIconFallback(it) },
         )
+
+        // Per-App Custom Icon Picker Dialog
+        if (iconPickerApp != null) {
+            val targetApp = iconPickerApp!!
+            AppIconPickerDialog(
+                app = targetApp,
+                installedPacks = installedIconPacks,
+                iconPackManager = appLoader.iconPackManager,
+                onSelectOverride = { packPkg, drawableName ->
+                    val next = perAppIconOverrides + (targetApp.componentKey to "$packPkg|$drawableName")
+                    perAppIconOverrides = next
+                    appLoader.invalidateIconCache()
+                    scope.launch { repository.savePerAppIconOverrides(next) }
+                    reloadApps(iconOverrides = next)
+                    iconPickerApp = null
+                },
+                onResetDefault = {
+                    val next = perAppIconOverrides - targetApp.componentKey
+                    perAppIconOverrides = next
+                    appLoader.invalidateIconCache()
+                    scope.launch { repository.savePerAppIconOverrides(next) }
+                    reloadApps(iconOverrides = next)
+                    iconPickerApp = null
+                },
+                onDismiss = { iconPickerApp = null },
+            )
+        }
 
         // One-tap lock permission prompt
         if (showLockPermissionDialog) {

@@ -55,12 +55,10 @@ fun CircularAppBadge(
             Image(
                 bitmap = iconBitmap,
                 contentDescription = app.label,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(alpha)
-                    .shadow(3.dp, CircleShape, clip = false)
-                    .clip(CircleShape),
+                    .alpha(alpha),
             )
         } else {
             val initial = remember(app.label) {
@@ -144,12 +142,11 @@ fun CircularFolderBadge(
                                 Image(
                                     bitmap = bmp,
                                     contentDescription = null,
-                                    contentScale = ContentScale.Crop,
+                                    contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(1.5.dp)
-                                        .aspectRatio(1f)
-                                        .clip(CircleShape),
+                                        .aspectRatio(1f),
                                 )
                             } else {
                                 Box(

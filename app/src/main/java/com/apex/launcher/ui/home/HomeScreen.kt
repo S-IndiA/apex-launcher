@@ -39,11 +39,14 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,6 +124,11 @@ fun HomeScreen(
     onStartDrag: (DragPayload) -> Unit,
     onUpdateDrag: (Float, Float) -> Unit,
     onEndDrag: () -> Unit,
+    onEditAppIcon: (AppInfo) -> Unit = {},
+    onOpenAppInfo: (AppInfo) -> Unit = {},
+    onRemoveHomeItem: (String) -> Unit = {},
+    onRemoveDockSlot: (Int) -> Unit = {},
+    onUninstallApp: (AppInfo) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -134,6 +142,9 @@ fun HomeScreen(
     )
 
     var verticalDragAccum by remember { mutableFloatStateOf(0f) }
+    var contextMenuApp by remember { mutableStateOf<AppInfo?>(null) }
+    var contextMenuHomeId by remember { mutableStateOf<String?>(null) }
+    var contextMenuDockSlot by remember { mutableStateOf<Int?>(null) }
 
     // Determine hovered grid cell / dock slot while dragging
     val hoveredGridCell: Pair<Int, Int>? = if (activeDrag != null && dropZones.gridRect.contains(Offset(dragPointerX, dragPointerY)) &&
@@ -193,7 +204,8 @@ fun HomeScreen(
             .pointerInput(isEditMode, settings.swipeDownNotificationsEnabled) {
                 detectVerticalDragGestures(
                     onDragStart = { verticalDragAccum = 0f },
-                    onVerticalDrag = { _, dragAmount ->
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
                         verticalDragAccum += dragAmount
                     },
                     onDragEnd = {
@@ -206,6 +218,7 @@ fun HomeScreen(
                         }
                         verticalDragAccum = 0f
                     },
+                    onDragCancel = { verticalDragAccum = 0f },
                 )
             },
     ) {
@@ -333,12 +346,19 @@ fun HomeScreen(
                                     width = with(density) { cellW.toDp() },
                                     height = with(density) { cellH.toDp() },
                                 )
-                                .pointerInput(item.id, item.column, item.row) {
+                                .pointerInput(item.id, item.column, item.row, isEditMode) {
                                     detectTapGestures(
                                         onTap = {
                                             when (item) {
                                                 is WorkspaceItem.AppItem -> {
-                                                    allAppsByKey[item.componentKey]?.let(onAppClick)
+                                                    val app = allAppsByKey[item.componentKey] ?: return@detectTapGestures
+                                                    if (isEditMode) {
+                                                        contextMenuApp = app
+                                                        contextMenuHomeId = item.id
+                                                        contextMenuDockSlot = null
+                                                    } else {
+                                                        onAppClick(app)
+                                                    }
                                                 }
                                                 is WorkspaceItem.FolderItem -> onFolderClick(item)
                                             }
@@ -460,16 +480,25 @@ fun HomeScreen(
                                 .then(
                                     if (item != null) {
                                         Modifier
-                                            .pointerInput(slot, item.id) {
-                                                detectTapGestures(
-                                                    onTap = {
-                                                        when (item) {
-                                                            is WorkspaceItem.AppItem -> allAppsByKey[item.componentKey]?.let(onAppClick)
-                                                            is WorkspaceItem.FolderItem -> onFolderClick(item)
-                                                        }
-                                                    },
-                                                )
+                                .pointerInput(slot, item.id, isEditMode) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            when (item) {
+                                                is WorkspaceItem.AppItem -> {
+                                                    val app = allAppsByKey[item.componentKey] ?: return@detectTapGestures
+                                                    if (isEditMode) {
+                                                        contextMenuApp = app
+                                                        contextMenuHomeId = null
+                                                        contextMenuDockSlot = slot
+                                                    } else {
+                                                        onAppClick(app)
+                                                    }
+                                                }
+                                                is WorkspaceItem.FolderItem -> onFolderClick(item)
                                             }
+                                        },
+                                    )
+                                }
                                             .pointerInput(slot, item.id, dropZones.dockRect, dropZones.dockSlotWidthPx) {
                                                 detectDragGesturesAfterLongPress(
                                                     onDragStart = { offset ->
@@ -531,6 +560,52 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Home / Dock Icon Context Menu (Edit Icon, App Info, Remove, Uninstall)
+        if (contextMenuApp != null) {
+            val targetApp = contextMenuApp!!
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { contextMenuApp = null },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Edit Icon") },
+                        onClick = {
+                            contextMenuApp = null
+                            onEditAppIcon(targetApp)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("App Info") },
+                        onClick = {
+                            contextMenuApp = null
+                            onOpenAppInfo(targetApp)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Remove") },
+                        onClick = {
+                            val homeId = contextMenuHomeId
+                            val dockSlot = contextMenuDockSlot
+                            contextMenuApp = null
+                            if (homeId != null) onRemoveHomeItem(homeId)
+                            else if (dockSlot != null) onRemoveDockSlot(dockSlot)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Uninstall", color = ApexColors.Danger) },
+                        onClick = {
+                            contextMenuApp = null
+                            onUninstallApp(targetApp)
+                        },
+                    )
                 }
             }
         }

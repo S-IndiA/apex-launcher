@@ -34,8 +34,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -155,6 +157,10 @@ fun AppDrawer(
     // 0f = fully open, 1f = fully closed
     val closeProgress = remember { Animatable(1f) }
     var shouldRender by remember { mutableStateOf(visible) }
+    val isDrawerFullySettled = visible && closeProgress.value <= 0.001f
+
+    val categoryGridState = rememberLazyGridState()
+    val verticalGridState = rememberLazyGridState()
 
     fun triggerClose(initialVelocityPxPerSec: Float = 0f) {
         // Clear focus & hide keyboard immediately on frame 0
@@ -198,6 +204,14 @@ fun AppDrawer(
             )
             shouldRender = false
             searchQuery = ""
+        }
+    }
+
+    // Snap scroll states to very top (index = 0, offset = 0) right as drawer attaches
+    LaunchedEffect(visible, shouldRender) {
+        if (visible && shouldRender) {
+            runCatching { categoryGridState.scrollToItem(0, 0) }
+            runCatching { verticalGridState.scrollToItem(0, 0) }
         }
     }
 
@@ -301,11 +315,8 @@ fun AppDrawer(
                 )
             }
 
-            // Simplified Windows 11 Header: bold "All" on left + "View: Category ▾" pill on right ONLY
-            DrawerHeaderBar(
-                settings = settings,
-                onSwitchMode = { onUpdateSettings(settings.copy(drawerLayoutMode = it, categoryOnboardingCompleted = true)) },
-            )
+            // Minimal top header: bold "All" ONLY (layout switching lives exclusively in Settings)
+            DrawerHeaderBar()
 
             // Work Profile quiet-mode toggle appears EXCLUSIVELY inside the Work tab
             if (hasWorkProfile && useProfileTabs && selectedTabIndex == 1) {
@@ -355,6 +366,8 @@ fun AppDrawer(
                     folders = effectiveFolders,
                     settings = settings,
                     allAppsByKey = allAppsByKey,
+                    gridState = categoryGridState,
+                    userScrollEnabled = isDrawerFullySettled,
                     getIcon = getIcon,
                     onAppClick = onAppClick,
                     onFolderClick = onFolderClick,
@@ -366,6 +379,8 @@ fun AppDrawer(
                     apps = appsToShow,
                     folders = effectiveFolders,
                     allAppsByKey = allAppsByKey,
+                    gridState = verticalGridState,
+                    userScrollEnabled = isDrawerFullySettled,
                     getIcon = getIcon,
                     onAppClick = onAppClick,
                     onFolderClick = onFolderClick,
@@ -380,6 +395,8 @@ fun AppDrawer(
                         (settings.workProfileLayout == WorkProfileLayout.START || settings.workProfileLayout == WorkProfileLayout.END),
                     workAtStart = settings.workProfileLayout == WorkProfileLayout.START,
                     allAppsByKey = allAppsByKey,
+                    drawerOpenSignal = visible,
+                    userScrollEnabled = isDrawerFullySettled,
                     getIcon = getIcon,
                     onAppClick = onAppClick,
                     onFolderClick = onFolderClick,
@@ -464,18 +481,12 @@ private fun matchesQuery(app: AppInfo, query: String): Boolean {
 }
 
 @Composable
-private fun DrawerHeaderBar(
-    settings: LauncherSettings,
-    onSwitchMode: (DrawerLayoutMode) -> Unit,
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
+private fun DrawerHeaderBar() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = "All",
@@ -483,49 +494,6 @@ private fun DrawerHeaderBar(
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
         )
-        Box {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xD8242429))
-                    .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(50))
-                    .clickable { menuExpanded = true }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "View: ${settings.drawerLayoutMode.label}",
-                    color = ApexColors.TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Icon(
-                    imageVector = Icons.Rounded.ArrowDropDown,
-                    contentDescription = "Change view",
-                    tint = ApexColors.TextPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-            ) {
-                DrawerLayoutMode.entries.forEach { mode ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = if (mode == settings.drawerLayoutMode) "✓ ${mode.label}" else mode.label,
-                                fontWeight = if (mode == settings.drawerLayoutMode) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onSwitchMode(mode)
-                        },
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -544,6 +512,8 @@ private fun Windows11CategoryDrawerContent(
     folders: List<DrawerFolder>,
     settings: LauncherSettings,
     allAppsByKey: Map<String, AppInfo>,
+    gridState: LazyGridState,
+    userScrollEnabled: Boolean,
     getIcon: (AppInfo) -> ImageBitmap?,
     onAppClick: (AppInfo) -> Unit,
     onFolderClick: (DrawerFolder) -> Unit,
@@ -589,6 +559,8 @@ private fun Windows11CategoryDrawerContent(
     }
 
     LazyVerticalGrid(
+        state = gridState,
+        userScrollEnabled = userScrollEnabled,
         columns = GridCells.Fixed(settings.categoryGridColumns.coerceIn(2, 3)),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -735,10 +707,8 @@ private fun Windows11CategoryCard(
                                                         Image(
                                                             bitmap = bmp,
                                                             contentDescription = null,
-                                                            contentScale = ContentScale.Crop,
-                                                            modifier = Modifier
-                                                                .size(microSize)
-                                                                .clip(CircleShape),
+                                                            contentScale = ContentScale.Fit,
+                                                            modifier = Modifier.size(microSize),
                                                         )
                                                     } else {
                                                         Box(
@@ -1173,6 +1143,8 @@ private fun VerticalDrawerContent(
     apps: List<AppInfo>,
     folders: List<DrawerFolder>,
     allAppsByKey: Map<String, AppInfo>,
+    gridState: LazyGridState,
+    userScrollEnabled: Boolean,
     getIcon: (AppInfo) -> ImageBitmap?,
     onAppClick: (AppInfo) -> Unit,
     onFolderClick: (DrawerFolder) -> Unit,
@@ -1181,6 +1153,8 @@ private fun VerticalDrawerContent(
     onEndDrag: () -> Unit,
 ) {
     LazyVerticalGrid(
+        state = gridState,
+        userScrollEnabled = userScrollEnabled,
         columns = GridCells.Fixed(GRID_COLUMNS),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
@@ -1219,6 +1193,8 @@ private fun PagedDrawerContent(
     workAppsSeparate: Boolean,
     workAtStart: Boolean,
     allAppsByKey: Map<String, AppInfo>,
+    drawerOpenSignal: Boolean,
+    userScrollEnabled: Boolean,
     getIcon: (AppInfo) -> ImageBitmap?,
     onAppClick: (AppInfo) -> Unit,
     onFolderClick: (DrawerFolder) -> Unit,
@@ -1247,9 +1223,16 @@ private fun PagedDrawerContent(
     val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(drawerOpenSignal) {
+        if (drawerOpenSignal) {
+            pagerState.scrollToPage(0)
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = userScrollEnabled,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { pageIndex ->
             val (pageFolders, pageApps) = pages[pageIndex]

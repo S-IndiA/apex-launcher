@@ -42,8 +42,7 @@ fun DragOverlay(
                     scaleX = 1.15f
                     scaleY = 1.15f
                     alpha = 0.96f
-                }
-                .shadow(16.dp, CircleShape, clip = false),
+                },
         ) {
             when {
                 payload.app != null -> {

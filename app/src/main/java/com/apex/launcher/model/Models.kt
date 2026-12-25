@@ -123,6 +123,12 @@ enum class ClockStyle(val label: String) {
     STACKED("Stacked"),
 }
 
+enum class ClockContrastMode(val label: String) {
+    AUTO("Auto"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
+
 @Immutable
 data class LauncherSettings(
     val drawerLayoutMode: DrawerLayoutMode = DrawerLayoutMode.CATEGORY,
@@ -136,6 +142,7 @@ data class LauncherSettings(
     val quickKeyboard: Boolean = false,
     val workProfileLayout: WorkProfileLayout = WorkProfileLayout.TABS,
     val clockStyle: ClockStyle = ClockStyle.STACKED,
+    val clockContrastMode: ClockContrastMode = ClockContrastMode.AUTO,
     val clockBounds: GridBounds = GridBounds(0, 0, 5, 4),
     val categoryOnboardingCompleted: Boolean = false,
     val use24HourClock: Boolean = false,
@@ -143,7 +150,6 @@ data class LauncherSettings(
     val doubleTapToLockEnabled: Boolean = true,
     val swipeDownNotificationsEnabled: Boolean = true,
     val selectedIconPack: String = "", // "" = System Default (Stock)
-    val circularIconMask: Boolean = true,
     val autoCheckUpdates: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
 )

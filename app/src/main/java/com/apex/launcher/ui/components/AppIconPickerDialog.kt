@@ -106,13 +106,13 @@ fun AppIconPickerDialog(
                         Box(
                             modifier = Modifier
                                 .size(54.dp)
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(Color(0x28FFFFFF))
                                 .clickable { onSelectOverride(activePack.packageName, name) },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (bmp != null) {
-                                Image(bitmap = bmp, contentDescription = name, modifier = Modifier.size(44.dp).clip(CircleShape))
+                                Image(bitmap = bmp, contentDescription = name, modifier = Modifier.size(44.dp))
                             }
                         }
                     }

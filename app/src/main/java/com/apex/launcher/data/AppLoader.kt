@@ -49,7 +49,6 @@ class AppLoader(private val context: Context) {
     suspend fun loadApps(
         customCategoryOverrides: Map<String, String> = emptyMap(),
         selectedIconPack: String = "",
-        circularMask: Boolean = true,
         perAppIconOverrides: Map<String, String> = emptyMap(),
     ): List<AppInfo> =
         withContext(Dispatchers.IO) {
@@ -105,7 +104,7 @@ class AppLoader(private val context: Context) {
                                 }
                                 else -> stock
                             }
-                            val bmp = drawableToBitmap(resolvedDrawable, 144, circularMask)
+                            val bmp = drawableToBitmap(resolvedDrawable, 144)
                             iconCache.put(key, bmp.asImageBitmap())
                         } catch (_: Exception) {
                             // Ignore individual icon failure
@@ -136,7 +135,6 @@ class AppLoader(private val context: Context) {
     fun loadIconFallback(
         app: AppInfo,
         selectedIconPack: String = "",
-        circularMask: Boolean = true,
         perAppIconOverrides: Map<String, String> = emptyMap(),
     ): ImageBitmap? {
         iconCache.get(app.iconKey)?.let { return it }
@@ -157,7 +155,7 @@ class AppLoader(private val context: Context) {
                 }
                 else -> stock
             }
-            val bmp = drawableToBitmap(resolved, 144, circularMask).asImageBitmap()
+            val bmp = drawableToBitmap(resolved, 144).asImageBitmap()
             iconCache.put(app.iconKey, bmp)
             bmp
         } catch (_: Exception) {
@@ -353,27 +351,11 @@ class AppLoader(private val context: Context) {
         snapshot.filter { it.startsWith("$packageName/") }.forEach { iconCache.remove(it) }
     }
 
-    private fun drawableToBitmap(drawable: Drawable, sizePx: Int, circularMask: Boolean): Bitmap {
+    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
         val raw = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val rawCanvas = Canvas(raw)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
-            val inset = -(sizePx * 0.14f).toInt()
-            drawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
-        } else {
-            drawable.setBounds(0, 0, sizePx, sizePx)
-        }
+        drawable.setBounds(0, 0, sizePx, sizePx)
         drawable.draw(rawCanvas)
-
-        if (!circularMask) return raw
-
-        val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val rect = RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
-        canvas.drawOval(rect, paint)
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-        canvas.drawBitmap(raw, 0f, 0f, paint)
-        raw.recycle()
-        return output
+        return raw
     }
 }
